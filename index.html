@@ -31,7 +31,13 @@
   .gcol .dhead .dn { font-size:17px; font-weight:600; }
   .gcol.today .dhead .dn { color: var(--accent); font-weight:800; }
   .pill, .card { border-radius:6px; margin: 0 0 4px; user-select:none; -webkit-user-select:none; touch-action: pan-y; }
-  .pill { color:#fff; font-size:11px; font-weight:600; padding: 3px 5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pill { color:#1c2333; font-size:11px; font-weight:600; padding: 3px 5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; border-left: 3px solid #888; }
+  .segwrap { display:inline-flex; align-items:center; gap:6px; }
+  .seglabel { font-size:13px; color: var(--sub); }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .seg button { border:none; border-radius:0; background:#fff; padding:6px 10px; font-size:14px; }
+  .seg button.active { background: var(--accent); color:#fff; }
+  .cdot { display:inline-block; width:12px; height:12px; border-radius:3px; flex:0 0 auto; }
   .card { padding:4px 5px; border-left: 3px solid #888; background:#f4f6fb; }
   .card .tm { font-size:11px; font-weight:700; font-variant-numeric: tabular-nums; }
   .card .tt { font-size:12px; line-height:1.35; word-break: break-word; }
@@ -88,15 +94,14 @@
 <div id="app" class="hidden">
   <header>
     <span class="title" id="rangeTitle">HarariCal</span>
+    <button id="settingsBtn">設定</button>
+    <button id="signoutBtn">ログアウト</button>
     <button id="prevBtn" aria-label="前へ">‹</button>
     <button id="todayBtn">今日</button>
     <button id="nextBtn" aria-label="次へ">›</button>
-    <button id="gridBtn" class="active">グリッド</button>
-    <button id="tlBtn">タイムライン</button>
+    <span class="segwrap"><span class="seglabel">表示</span><span class="seg"><button id="gridBtn" class="active">グリッド</button><button id="tlBtn">タイムライン</button></span></span>
     <select id="daysSel" aria-label="表示日数"></select>
     <button id="newBtn">＋ 新規</button>
-    <button id="settingsBtn">設定</button>
-    <button id="signoutBtn">サインアウト</button>
   </header>
   <div id="grid"></div>
   <div id="tlWrap" class="hidden">
@@ -231,14 +236,19 @@ async function api(path, opts = {}) {
   if (!res.ok && res.status !== 204) throw new Error("API エラー " + res.status);
   return res.status === 204 ? null : res.json();
 }
+let calVis = LS.get("calVis", {});   // カレンダー表示オンオフの上書き {calendarId: true/false}
+let fontScale = LS.get("fontScale", 1); // 文字の大きさ（body zoom）
+function isCalVisible(cal) { return calVis[cal.id] !== undefined ? calVis[cal.id] : cal.selected !== false; }
+function applyFont() { document.body.style.zoom = fontScale === 1 ? "" : String(fontScale); }
 async function loadCalendars() {
   const data = await api("/users/me/calendarList?maxResults=250");
-  calendars = (data.items || []).filter(c => c.selected !== false || c.primary);
+  calendars = (data.items || []).slice().sort((a, b) => (b.primary ? 1 : 0) - (a.primary ? 1 : 0));
 }
 async function loadEvents() {
-  const from = anchor, to = addDays(anchor, dayCount);
+  // 累積計算には表示開始日より前の「その週の開始（指定曜日・指定時刻）」からの予定が要るため、取得範囲を週の開始まで広げる
+  const from = weekWindowStart(anchor), to = addDays(anchor, dayCount);
   const qs = "?singleEvents=true&orderBy=startTime&timeMin=" + encodeURIComponent(from.toISOString()) + "&timeMax=" + encodeURIComponent(to.toISOString());
-  const lists = await Promise.all(calendars.map(async cal => {
+  const lists = await Promise.all(calendars.filter(isCalVisible).map(async cal => {
     try {
       const data = await api("/calendars/" + encodeURIComponent(cal.id) + "/events" + qs);
       return (data.items || []).map(ev => normalize(ev, cal));
@@ -271,12 +281,19 @@ function cumulativeLabels() {
   const matching = events.filter(e => !e.allDay && e.title.toLowerCase().includes(kw))
                          .sort((a, b) => a.start - b.start);
   const sums = new Map();
+  const WEEK_MS = 7 * 86400000;
   for (const e of matching) {
     const ws = weekWindowStart(e.start).getTime();
-    const dur = (e.end - e.start) / 3600000;
+    const inWeekEnd = Math.min(e.end.getTime(), ws + WEEK_MS);
+    const dur = (inWeekEnd - e.start.getTime()) / 3600000;
     const total = (sums.get(ws) || 0) + dur;
     sums.set(ws, total);
     map.set(e.id, rule.keyword + " " + fmtNum(total) + "/" + fmtNum(rule.goal));
+    // 週の境界をまたぐ予定は、境界より後の部分を翌週の累積に繰り入れる
+    if (e.end.getTime() > ws + WEEK_MS) {
+      const over = (e.end.getTime() - (ws + WEEK_MS)) / 3600000;
+      sums.set(ws + WEEK_MS, (sums.get(ws + WEEK_MS) || 0) + over);
+    }
   }
   return map;
 }
@@ -287,8 +304,7 @@ const tlWrap = document.getElementById("tlWrap");
 function days() { return Array.from({ length: dayCount }, (_, i) => addDays(anchor, i)); }
 function render() {
   const ds = days();
-  document.getElementById("rangeTitle").textContent =
-    ds[0].getFullYear() + "年" + (ds[0].getMonth() + 1) + "月" + ds[0].getDate() + "日〜" + (ds[ds.length - 1].getMonth() + 1) + "月" + ds[ds.length - 1].getDate() + "日";
+  document.getElementById("rangeTitle").textContent = ds[0].getFullYear() + "年" + (ds[0].getMonth() + 1) + "月";
   document.getElementById("gridBtn").classList.toggle("active", viewMode === "grid");
   document.getElementById("tlBtn").classList.toggle("active", viewMode === "timeline");
   gridEl.classList.toggle("hidden", viewMode !== "grid");
@@ -316,7 +332,7 @@ function renderGrid() {
 }
 function pillEl(ev, col) {
   const el = document.createElement("div");
-  el.className = "pill"; el.style.background = ev.color; el.textContent = ev.title;
+  el.className = "pill"; el.style.background = ev.color + "26"; el.style.borderLeftColor = ev.color; el.textContent = ev.title;
   attachInteractions(el, ev, { horizontalOnly: true, columnEl: col });
   return el;
 }
@@ -439,7 +455,11 @@ function attachInteractions(el, ev, opt) {
     el.classList.remove("dragging"); el.style.transform = "";
     const cdx = dx, cdy = dy; pid = null;
     if (!commit) return;
-    if (!wasDragging) { openDetail(ev); return; }
+    if (!wasDragging) {
+      // 横スワイプ（画面遷移）のときは詳細を開かない
+      if (Math.abs(cdx) > 40 && Math.abs(cdx) > Math.abs(cdy) * 1.5) return;
+      openDetail(ev); return;
+    }
     if (!ev.writable) { toast("このカレンダーは読み取り専用です"); return; }
     try {
       if (ev.allDay) {
@@ -555,7 +575,7 @@ function openEdit(ev) {
 function openCreate(day, hour) {
   const s = new Date(day); s.setHours(hour ?? 9, 0, 0, 0);
   const e = new Date(s.getTime() + 3600000);
-  const writable = calendars.filter(c => c.accessRole === "owner" || c.accessRole === "writer");
+  const writable = calendars.filter(c => isCalVisible(c) && (c.accessRole === "owner" || c.accessRole === "writer"));
   modal.innerHTML =
     "<h2>新しい予定</h2>" +
     '<div class="row"><span class="k">タイトル</span><input type="text" id="cTitle" placeholder="タイトル"></div>' +
@@ -579,8 +599,21 @@ function openCreate(day, hour) {
   };
 }
 function openSettings() {
+  const calRows = calendars.map(c =>
+    '<label class="chk"><input type="checkbox" class="calVis" data-id="' + esc(c.id) + '"' + (isCalVisible(c) ? " checked" : "") + '><span class="cdot" style="background:' + esc(c.backgroundColor || "#888") + '"></span>' + esc(c.summary) + (c.primary ? "（メイン）" : "") + "</label>"
+  ).join("");
   modal.innerHTML =
     "<h2>設定</h2>" +
+    '<div class="row"><span class="k">カレンダー（表示のオン・オフは即反映）</span></div>' +
+    calRows +
+    '<div class="row"><span class="k">カレンダーIDで追加（共有・公開カレンダー）</span><input type="text" id="addCalId" placeholder="カレンダーID"></div>' +
+    '<div class="btns"><button id="addCalBtn">IDで追加</button></div>' +
+    '<div class="row"><span class="k">新しいカレンダーを作成</span><input type="text" id="newCalName" placeholder="カレンダー名"></div>' +
+    '<div class="btns"><button id="newCalBtn">作成</button></div>' +
+    '<div class="row"><span class="k">文字の大きさ</span><select id="sFont">' +
+    '<option value="0.9"' + (fontScale === 0.9 ? " selected" : "") + ">小</option>" +
+    '<option value="1"' + (fontScale === 1 ? " selected" : "") + ">標準</option>" +
+    '<option value="1.12"' + (fontScale === 1.12 ? " selected" : "") + ">大</option></select></div>" +
     '<div class="row"><span class="k">累積表示のキーワード</span><input type="text" id="sKw" value="' + esc(rule.keyword) + '"></div>' +
     '<div class="row"><span class="k">週の目標時間</span><input type="number" id="sGoal" value="' + rule.goal + '" min="1"></div>' +
     '<div class="row"><span class="k">週の開始曜日（0=日〜6=土）</span><input type="number" id="sDow" value="' + rule.weekStartDow + '" min="0" max="6"></div>' +
@@ -589,6 +622,28 @@ function openSettings() {
     '<div class="btns"><button id="sSave" class="primary">保存</button><button id="sCancel">キャンセル</button></div>' +
     '<p style="color:var(--sub); font-size:12px;">試作版の設定はこの端末のブラウザ内に保存されます。</p>';
   modalBack.classList.remove("hidden");
+  document.querySelectorAll(".calVis").forEach(cb => {
+    cb.onchange = () => { calVis[cb.dataset.id] = cb.checked; LS.set("calVis", calVis); refresh(); };
+  });
+  document.getElementById("sFont").onchange = (e) => { fontScale = Number(e.target.value); LS.set("fontScale", fontScale); applyFont(); };
+  document.getElementById("addCalBtn").onclick = async () => {
+    const id = document.getElementById("addCalId").value.trim();
+    if (!id) return;
+    try {
+      await api("/users/me/calendarList", { method: "POST", body: JSON.stringify({ id }) });
+      calVis[id] = true; LS.set("calVis", calVis);
+      await loadCalendars(); await refresh(); openSettings(); toast("カレンダーを追加しました");
+    } catch (err) { toast("追加できませんでした: " + err.message); }
+  };
+  document.getElementById("newCalBtn").onclick = async () => {
+    const name = document.getElementById("newCalName").value.trim();
+    if (!name) return;
+    try {
+      const created = await api("/calendars", { method: "POST", body: JSON.stringify({ summary: name }) });
+      if (created && created.id) { calVis[created.id] = true; LS.set("calVis", calVis); }
+      await loadCalendars(); await refresh(); openSettings(); toast("カレンダーを作成しました");
+    } catch (err) { toast("作成できませんでした: " + err.message); }
+  };
   document.getElementById("sCancel").onclick = closeModal;
   document.getElementById("sSave").onclick = () => {
     rule = { keyword: document.getElementById("sKw").value.trim(), goal: Math.max(1, Number(document.getElementById("sGoal").value) || 40),
@@ -622,6 +677,26 @@ document.getElementById("settingsBtn").onclick = openSettings;
 const daysSel = document.getElementById("daysSel");
 for (let i = 1; i <= 14; i++) { const o = document.createElement("option"); o.value = i; o.textContent = i + "日"; if (i === dayCount) o.selected = true; daysSel.appendChild(o); }
 daysSel.onchange = () => { dayCount = Number(daysSel.value); LS.set("dayCount", dayCount); refresh(); };
+/* ================= 横スワイプで前後の期間へ ================= */
+function attachSwipe(el) {
+  let sx = null, sy = null;
+  el.addEventListener("touchstart", (e) => {
+    if (e.touches.length === 1) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }
+  }, { passive: true });
+  el.addEventListener("touchend", (e) => {
+    if (sx === null) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - sx, dy = t.clientY - sy;
+    sx = null;
+    if (Math.abs(dx) >= 64 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+      anchor = addDays(anchor, (dx < 0 ? 1 : -1) * dayCount);
+      refresh();
+    }
+  }, { passive: true });
+}
+attachSwipe(gridEl);
+attachSwipe(tlWrap);
+applyFont();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 window.addEventListener("load", initAuth);
 </script>
