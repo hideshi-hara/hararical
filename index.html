@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HarariCal</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#24317c">
+<style>
+  :root { --accent:#24317c; --line:#d9dce3; --sub:#6b7280; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; padding:0; font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; color:#111; background:#fff; }
+  button { font: inherit; cursor: pointer; }
+  header { position: sticky; top:0; z-index: 30; background:#fff; border-bottom:1px solid var(--line); padding: 8px 10px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  header .title { font-weight:700; font-size:17px; margin-right:auto; }
+  header button, header select { border:1px solid var(--line); background:#fff; border-radius:8px; padding:6px 10px; font-size:14px; }
+  header button.primary { background: var(--accent); color:#fff; border-color: var(--accent); }
+  header button.active { background: var(--accent); color:#fff; border-color: var(--accent); }
+  #signin { max-width: 420px; margin: 18vh auto 0; text-align:center; padding: 0 20px; }
+  #signin img { width:96px; height:96px; border-radius:22px; }
+  #signin button { background: var(--accent); color:#fff; border:none; border-radius:10px; padding:12px 22px; font-size:16px; margin-top:16px; }
+  .hidden { display:none !important; }
+  #toast { position: fixed; left:50%; transform: translateX(-50%); bottom: 22px; background:#111; color:#fff; padding:10px 16px; border-radius:10px; font-size:14px; z-index: 99; max-width: 88vw; }
+  /* ===== Grid view ===== */
+  #grid { display:grid; gap:0; }
+  .gcol { border-right:1px solid #eef0f3; padding: 4px 3px 12px; min-width:0; }
+  .gcol .dhead { text-align:center; padding:4px 0 6px; }
+  .gcol .dhead .wd { font-size:11px; color: var(--sub); }
+  .gcol .dhead .dn { font-size:17px; font-weight:600; }
+  .gcol.today .dhead .dn { color: var(--accent); font-weight:800; }
+  .pill, .card { border-radius:6px; margin: 0 0 4px; user-select:none; -webkit-user-select:none; touch-action: pan-y; }
+  .pill { color:#fff; font-size:11px; font-weight:600; padding: 3px 5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .card { padding:4px 5px; border-left: 3px solid #888; background:#f4f6fb; }
+  .card .tm { font-size:11px; font-weight:700; font-variant-numeric: tabular-nums; }
+  .card .tt { font-size:12px; line-height:1.35; word-break: break-word; }
+  .card .cum { font-size:11px; font-weight:700; color:#1e8e3e; font-variant-numeric: tabular-nums; }
+  .dragging { opacity:.55; z-index: 50; position: relative; box-shadow: 0 6px 18px rgba(0,0,0,.25); touch-action: none !important; }
+  /* ===== Timeline view ===== */
+  #tlWrap { overflow-y:auto; height: calc(100dvh - 57px); position: relative; }
+  #tl { position: relative; display:flex; }
+  #tlHours { flex: 0 0 44px; position: relative; }
+  #tlHours .h { height:56px; font-size:11px; color:var(--sub); text-align:right; padding-right:6px; transform: translateY(-6px); font-variant-numeric: tabular-nums; }
+  .tlcol { flex:1 1 0; position: relative; border-left:1px solid #eef0f3; min-width:0; }
+  .tlbg { position:absolute; inset:0; touch-action: pan-y; }
+  .tlbg .hl { height:56px; border-top:1px solid #e3e6ec; }
+  .blk { position:absolute; border-radius:6px; padding:3px 4px; overflow:hidden; font-size:11px; border-left:3px solid #888; user-select:none; -webkit-user-select:none; touch-action: pan-y; }
+  .blk .tm { font-weight:700; font-variant-numeric: tabular-nums; }
+  .blk .cum { font-weight:700; color:#1e8e3e; }
+  #nowline { position:absolute; height:2px; background:#e03131; z-index:20; pointer-events:none; }
+  #nowline::before { content:""; position:absolute; left:-4px; top:-3px; width:8px; height:8px; border-radius:50%; background:#e03131; }
+  .alldayRow { display:flex; border-bottom:1px solid var(--line); }
+  .alldayRow .lab { flex:0 0 44px; font-size:11px; color:var(--sub); text-align:right; padding:4px 6px 4px 0; }
+  .alldayRow .cell { flex:1 1 0; padding:3px; border-left:1px solid #eef0f3; min-width:0; }
+  /* ===== Modal ===== */
+  #modalBack { position: fixed; inset:0; background: rgba(0,0,0,.4); z-index: 60; display:flex; align-items:flex-end; justify-content:center; }
+  #modal { background:#fff; width:100%; max-width:560px; max-height: 88dvh; overflow-y:auto; border-radius:16px 16px 0 0; padding:18px 18px 28px; }
+  #modal h2 { margin:0 0 6px; font-size:19px; }
+  #modal .row { margin: 10px 0; font-size:15px; }
+  #modal .row .k { color: var(--sub); font-size:12px; display:block; margin-bottom:2px; }
+  #modal input[type=text], #modal input[type=datetime-local], #modal input[type=number], #modal textarea, #modal select { width:100%; font-size:16px; padding:9px; border:1px solid var(--line); border-radius:8px; }
+  #modal textarea { min-height: 64px; }
+  #modal .btns { display:flex; gap:8px; margin-top:16px; flex-wrap:wrap; }
+  #modal .btns button { flex:1; padding:12px; border-radius:10px; border:1px solid var(--line); background:#fff; font-size:15px; min-width: 100px; }
+  #modal .btns button.primary { background: var(--accent); color:#fff; border-color: var(--accent); }
+  #modal .btns button.danger { color:#c92a2a; border-color:#f1c0c0; }
+  label.chk { display:flex; gap:8px; align-items:center; font-size:15px; margin: 10px 0; }
+</style>
+</head>
+<body>
+
+<div id="signin" class="hidden">
+  <img src="icon-512.png" alt="HarariCal">
+  <h1 style="font-size:22px;">HarariCal</h1>
+  <p style="color:var(--sub); font-size:14px;">Google カレンダーと同期するカレンダーです。<br>サインインして始めてください。</p>
+  <button id="signinBtn">Google でサインイン</button>
+  <p id="signinMsg" style="color:#c92a2a; font-size:13px;"></p>
+</div>
+
+<div id="app" class="hidden">
+  <header>
+    <span class="title" id="rangeTitle">HarariCal</span>
+    <button id="prevBtn" aria-label="前へ">‹</button>
+    <button id="todayBtn">今日</button>
+    <button id="nextBtn" aria-label="次へ">›</button>
+    <button id="gridBtn" class="active">グリッド</button>
+    <button id="tlBtn">タイムライン</button>
+    <select id="daysSel" aria-label="表示日数"></select>
+    <button id="newBtn">＋ 新規</button>
+    <button id="settingsBtn">設定</button>
+    <button id="signoutBtn">サインアウト</button>
+  </header>
+  <div id="grid"></div>
+  <div id="tlWrap" class="hidden">
+    <div class="alldayRow" id="tlAllDay"></div>
+    <div id="tl"></div>
+  </div>
+</div>
+
+<div id="modalBack" class="hidden"><div id="modal"></div></div>
+<div id="toast" class="hidden"></div>
+
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script>
+"use strict";
+/* ================= 設定（セットアップ時に書き換える） ================= */
+const GOOGLE_CLIENT_ID = "1006550484874-onemd5elb4e28ardc6gckfltkmm5a085.apps.googleusercontent.com"; // Google Cloud Console の「ウェブアプリケーション」クライアント ID
+const SCOPE = "https://www.googleapis.com/auth/calendar";
+
+/* ================= 状態 ================= */
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem("hc." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { localStorage.setItem("hc." + k, JSON.stringify(v)); }
+};
+let token = null;            // {access_token, expiresAt}
+let tokenClient = null;
+let calendars = [];          // calendarList items
+let events = [];             // 表示範囲の予定（正規化済み）
+let viewMode = LS.get("viewMode", "grid");
+let dayCount = LS.get("dayCount", 4);
+let anchor = startOfDay(new Date());  // 表示開始日
+let rule = Object.assign({ keyword: "勤務", goal: 40, weekStartDow: 1, weekStartMin: 17 * 60, enabled: true }, LS.get("rule", {}));
+
+/* ================= 日付ユーティリティ ================= */
+function startOfDay(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
+function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+function fmtTime(d) { return d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0"); }
+function fmtRange(a, b) { return fmtTime(a) + "–" + fmtTime(b); }
+function fmtNum(n) { return Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10); }
+function isoDate(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+const WD = ["日", "月", "火", "水", "木", "金", "土"];
+
+/* ================= トースト ================= */
+let toastTimer = null;
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.remove("hidden");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add("hidden"), 3200);
+}
+
+/* ================= 認証（Google Identity Services） ================= */
+function initAuth() {
+  if (!window.google || !google.accounts) { setTimeout(initAuth, 200); return; }
+  tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: GOOGLE_CLIENT_ID, scope: SCOPE,
+    callback: (resp) => {
+      if (resp.error) { document.getElementById("signinMsg").textContent = "サインインできませんでした: " + resp.error; return; }
+      token = { access_token: resp.access_token, expiresAt: Date.now() + (resp.expires_in - 60) * 1000 };
+      sessionStorage.setItem("hc.token", JSON.stringify(token));
+      enterApp();
+    }
+  });
+  const saved = sessionStorage.getItem("hc.token");
+  if (saved) { try { const t = JSON.parse(saved); if (t.expiresAt > Date.now()) { token = t; enterApp(); return; } } catch {} }
+  document.getElementById("signin").classList.remove("hidden");
+}
+function signIn(silent) {
+  if (!tokenClient) return;
+  tokenClient.requestAccessToken({ prompt: silent ? "" : "consent" });
+}
+function signOut() {
+  if (token) google.accounts.oauth2.revoke(token.access_token, () => {});
+  token = null; sessionStorage.removeItem("hc.token");
+  location.reload();
+}
+async function ensureToken() {
+  if (token && token.expiresAt > Date.now()) return true;
+  return new Promise((resolve) => {
+    const prev = tokenClient.callback;
+    tokenClient.callback = (resp) => {
+      tokenClient.callback = prev;
+      if (resp.error) { resolve(false); return; }
+      token = { access_token: resp.access_token, expiresAt: Date.now() + (resp.expires_in - 60) * 1000 };
+      sessionStorage.setItem("hc.token", JSON.stringify(token));
+      resolve(true);
+    };
+    tokenClient.requestAccessToken({ prompt: "" });
+  });
+}
+
+/* ================= Google Calendar API ================= */
+async function api(path, opts = {}) {
+  if (!(await ensureToken())) throw new Error("サインインが必要です");
+  const res = await fetch("https://www.googleapis.com/calendar/v3" + path, {
+    ...opts, headers: { "Authorization": "Bearer " + token.access_token, "Content-Type": "application/json", ...(opts.headers || {}) }
+  });
+  if (res.status === 401) { token = null; sessionStorage.removeItem("hc.token"); throw new Error("サインインの有効期限が切れました。もう一度サインインしてください"); }
+  if (!res.ok && res.status !== 204) throw new Error("API エラー " + res.status);
+  return res.status === 204 ? null : res.json();
+}
+async function loadCalendars() {
+  const data = await api("/users/me/calendarList?maxResults=250");
+  calendars = (data.items || []).filter(c => c.selected !== false || c.primary);
+}
+async function loadEvents() {
+  const from = anchor, to = addDays(anchor, dayCount);
+  const qs = "?singleEvents=true&orderBy=startTime&timeMin=" + encodeURIComponent(from.toISOString()) + "&timeMax=" + encodeURIComponent(to.toISOString());
+  const lists = await Promise.all(calendars.map(async cal => {
+    try {
+      const data = await api("/calendars/" + encodeURIComponent(cal.id) + "/events" + qs);
+      return (data.items || []).map(ev => normalize(ev, cal));
+    } catch { return []; }
+  }));
+  events = lists.flat().sort((a, b) => a.start - b.start);
+}
+function normalize(ev, cal) {
+  const allDay = !!ev.start.date;
+  const start = allDay ? startOfDay(new Date(ev.start.date + "T00:00:00")) : new Date(ev.start.dateTime);
+  const end = allDay ? startOfDay(new Date(ev.end.date + "T00:00:00")) : new Date(ev.end.dateTime);
+  return { id: ev.id, calendarId: cal.id, calendarName: cal.summary, color: cal.backgroundColor || "#24317c",
+           writable: cal.accessRole === "owner" || cal.accessRole === "writer",
+           title: ev.summary || "（無題）", start, end, allDay, location: ev.location || "", notes: ev.description || "", raw: ev };
+}
+
+/* ================= 累積計算（ネイティブ版 WeeklyHoursCalculator と同じ考え方） ================= */
+function weekWindowStart(d) {
+  // rule.weekStartDow 曜日の rule.weekStartMin 分を週の開始とし、d を含む週の開始を返す
+  const base = startOfDay(d);
+  let cand = addDays(base, -((base.getDay() - rule.weekStartDow + 7) % 7));
+  cand = new Date(cand.getTime() + rule.weekStartMin * 60000);
+  if (cand > d) cand = new Date(cand.getTime() - 7 * 86400000);
+  return cand;
+}
+function cumulativeLabels() {
+  const map = new Map();
+  if (!rule.enabled || !rule.keyword) return map;
+  const kw = rule.keyword.toLowerCase();
+  const matching = events.filter(e => !e.allDay && e.title.toLowerCase().includes(kw))
+                         .sort((a, b) => a.start - b.start);
+  const sums = new Map();
+  for (const e of matching) {
+    const ws = weekWindowStart(e.start).getTime();
+    const dur = (e.end - e.start) / 3600000;
+    const total = (sums.get(ws) || 0) + dur;
+    sums.set(ws, total);
+    map.set(e.id, rule.keyword + " " + fmtNum(total) + "/" + fmtNum(rule.goal));
+  }
+  return map;
+}
+
+/* ================= 描画 ================= */
+const gridEl = document.getElementById("grid");
+const tlWrap = document.getElementById("tlWrap");
+function days() { return Array.from({ length: dayCount }, (_, i) => addDays(anchor, i)); }
+function render() {
+  const ds = days();
+  document.getElementById("rangeTitle").textContent =
+    ds[0].getFullYear() + "年" + (ds[0].getMonth() + 1) + "月" + ds[0].getDate() + "日〜" + (ds[ds.length - 1].getMonth() + 1) + "月" + ds[ds.length - 1].getDate() + "日";
+  document.getElementById("gridBtn").classList.toggle("active", viewMode === "grid");
+  document.getElementById("tlBtn").classList.toggle("active", viewMode === "timeline");
+  gridEl.classList.toggle("hidden", viewMode !== "grid");
+  tlWrap.classList.toggle("hidden", viewMode !== "timeline");
+  if (viewMode === "grid") renderGrid(); else renderTimeline();
+}
+function eventsOn(day, allDay) {
+  const s = startOfDay(day), e = addDays(s, 1);
+  return events.filter(ev => ev.allDay === allDay && ev.start < e && ev.end > s);
+}
+let cumMap = new Map();
+function renderGrid() {
+  cumMap = cumulativeLabels();
+  const ds = days();
+  gridEl.style.gridTemplateColumns = "repeat(" + ds.length + ", 1fr)";
+  gridEl.innerHTML = "";
+  for (const day of ds) {
+    const col = document.createElement("div");
+    col.className = "gcol" + (isoDate(day) === isoDate(new Date()) ? " today" : "");
+    col.innerHTML = '<div class="dhead"><div class="wd">' + WD[day.getDay()] + '</div><div class="dn">' + day.getDate() + "</div></div>";
+    for (const ev of eventsOn(day, true)) col.appendChild(pillEl(ev, col));
+    for (const ev of eventsOn(day, false)) col.appendChild(cardEl(ev, col));
+    gridEl.appendChild(col);
+  }
+}
+function pillEl(ev, col) {
+  const el = document.createElement("div");
+  el.className = "pill"; el.style.background = ev.color; el.textContent = ev.title;
+  attachInteractions(el, ev, { horizontalOnly: true, columnEl: col });
+  return el;
+}
+function cardEl(ev, col) {
+  const el = document.createElement("div");
+  el.className = "card"; el.style.borderLeftColor = ev.color; el.style.background = ev.color + "1f";
+  let html = '<div class="tm">' + esc(fmtRange(ev.start, ev.end)) + '</div><div class="tt">' + esc(ev.title) + "</div>";
+  if (cumMap.has(ev.id)) html += '<div class="cum">' + esc(cumMap.get(ev.id)) + "</div>";
+  el.innerHTML = html;
+  attachInteractions(el, ev, { columnEl: col });
+  return el;
+}
+
+/* ================= タイムライン ================= */
+const HOUR_H = 56;
+function renderTimeline() {
+  cumMap = cumulativeLabels();
+  const ds = days();
+  const adRow = document.getElementById("tlAllDay");
+  adRow.innerHTML = '<div class="lab">終日</div>';
+  for (const day of ds) {
+    const cell = document.createElement("div");
+    cell.className = "cell";
+    for (const ev of eventsOn(day, true)) cell.appendChild(pillEl(ev, cell));
+    adRow.appendChild(cell);
+  }
+  const tl = document.getElementById("tl");
+  tl.innerHTML = "";
+  const hours = document.createElement("div");
+  hours.id = "tlHours";
+  for (let h = 0; h < 24; h++) { const d = document.createElement("div"); d.className = "h"; d.textContent = h === 0 ? "" : h + ":00"; hours.appendChild(d); }
+  tl.appendChild(hours);
+  for (const day of ds) {
+    const col = document.createElement("div");
+    col.className = "tlcol"; col.style.height = HOUR_H * 24 + "px";
+    const bg = document.createElement("div");
+    bg.className = "tlbg";
+    for (let h = 0; h < 24; h++) { const l = document.createElement("div"); l.className = "hl"; bg.appendChild(l); }
+    attachCreateGesture(bg, day);
+    col.appendChild(bg);
+    for (const placed of layoutDay(day)) col.appendChild(blockEl(placed, day));
+    tl.appendChild(col);
+  }
+  const todayIdx = ds.findIndex(d => isoDate(d) === isoDate(new Date()));
+  if (todayIdx >= 0) {
+    const now = new Date();
+    const line = document.createElement("div");
+    line.id = "nowline";
+    line.style.top = ((now.getHours() * 60 + now.getMinutes()) / 60 * HOUR_H) + "px";
+    line.style.left = (44 + todayIdx * (tl.clientWidth - 44) / ds.length) + "px";
+    line.style.width = ((tl.clientWidth - 44) / ds.length) + "px";
+    tl.appendChild(line);
+  }
+}
+function layoutDay(day) {
+  const list = eventsOn(day, false);
+  const placed = []; const active = [];
+  for (const ev of list) {
+    for (let i = active.length - 1; i >= 0; i--) if (active[i].end <= ev.start) active.splice(i, 1);
+    let c = 0; while (active.some(a => a.col === c)) c++;
+    active.push({ end: ev.end, col: c });
+    placed.push({ ev, col: c, count: 1 });
+  }
+  const maxC = Math.max(1, ...placed.map(p => p.col + 1));
+  placed.forEach(p => p.count = maxC);
+  return placed;
+}
+function blockEl(placed, day) {
+  const ev = placed.ev;
+  const dayStart = startOfDay(day);
+  const sMin = Math.max(0, (ev.start - dayStart) / 60000), eMin = Math.min(1440, (ev.end - dayStart) / 60000);
+  const el = document.createElement("div");
+  el.className = "blk";
+  el.style.top = (sMin / 60 * HOUR_H) + "px";
+  el.style.height = Math.max(18, (eMin - sMin) / 60 * HOUR_H) + "px";
+  el.style.left = (placed.col * 100 / placed.count) + "%";
+  el.style.width = "calc(" + (100 / placed.count) + "% - 3px)";
+  el.style.borderLeftColor = ev.color; el.style.background = ev.color + "2b";
+  let html = '<div class="tm">' + esc(fmtRange(ev.start, ev.end)) + '</div><div>' + esc(ev.title) + "</div>";
+  if (cumMap.has(ev.id)) html += '<div class="cum">' + esc(cumMap.get(ev.id)) + "</div>";
+  el.innerHTML = html;
+  attachInteractions(el, ev, { timelineDay: day, blockHeightPx: Math.max(18, (eMin - sMin) / 60 * HOUR_H) });
+  return el;
+}
+
+/* ================= 操作（タップ=開く / 長押し+ドラッグ=移動・伸縮） =================
+   方針: 通常のドラッグは画面スクロールに譲る（touch-action: pan-y）。
+   長押しが成立した時点でだけポインターを捕まえてドラッグモードに入る。 */
+function attachInteractions(el, ev, opt) {
+  let pressTimer = null, dragging = false, startX = 0, startY = 0, dx = 0, dy = 0, mode = "move", pid = null;
+  el.addEventListener("pointerdown", (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    pid = e.pointerId; startX = e.clientX; startY = e.clientY; dx = 0; dy = 0; dragging = false;
+    mode = "move";
+    if (opt.timelineDay && opt.blockHeightPx >= 44) {
+      const r = el.getBoundingClientRect();
+      const localY = e.clientY - r.top;
+      if (localY <= 16) mode = "start"; else if (localY >= opt.blockHeightPx - 16) mode = "end";
+    }
+    pressTimer = setTimeout(() => {
+      dragging = true;
+      el.classList.add("dragging");
+      try { el.setPointerCapture(pid); } catch {}
+      if (navigator.vibrate) navigator.vibrate(10);
+    }, 300);
+  });
+  el.addEventListener("pointermove", (e) => {
+    if (pid === null || e.pointerId !== pid) return;
+    dx = e.clientX - startX; dy = e.clientY - startY;
+    if (!dragging && Math.hypot(dx, dy) > 9) { clearTimeout(pressTimer); pressTimer = null; }
+    if (dragging) {
+      if (opt.horizontalOnly) el.style.transform = "translate(" + dx + "px, 0)";
+      else if (mode === "start") el.style.transform = "translate(0," + dy + "px)"; // 見た目は簡易（確定時に反映）
+      else el.style.transform = "translate(" + dx + "px," + dy + "px)";
+    }
+  });
+  const finish = async (commit) => {
+    clearTimeout(pressTimer); pressTimer = null;
+    const wasDragging = dragging; dragging = false;
+    el.classList.remove("dragging"); el.style.transform = "";
+    const cdx = dx, cdy = dy; pid = null;
+    if (!commit) return;
+    if (!wasDragging) { openDetail(ev); return; }
+    if (!ev.writable) { toast("このカレンダーは読み取り専用です"); return; }
+    try {
+      if (ev.allDay) {
+        const colW = opt.columnEl ? opt.columnEl.getBoundingClientRect().width : 80;
+        const dayOff = Math.round(cdx / Math.max(40, colW));
+        if (dayOff === 0) return;
+        const ns = addDays(ev.start, dayOff), ne = addDays(ev.end, dayOff);
+        await patchEvent(ev, { start: { date: isoDate(ns) }, end: { date: isoDate(ne) } });
+        toast("移動しました");
+      } else if (opt.timelineDay) {
+        const mins = Math.round((cdy / HOUR_H * 60) / 15) * 15;
+        const colW = el.parentElement.getBoundingClientRect().width;
+        const dayOff = mode === "move" ? Math.round(cdx / Math.max(40, colW)) : 0;
+        let ns = new Date(ev.start), ne = new Date(ev.end);
+        if (mode === "move") { ns = addDays(ns, dayOff); ne = addDays(ne, dayOff); ns = new Date(ns.getTime() + mins * 60000); ne = new Date(ne.getTime() + mins * 60000); }
+        if (mode === "start") { ns = new Date(ns.getTime() + mins * 60000); if (ne - ns < 15 * 60000) return; }
+        if (mode === "end") { ne = new Date(ne.getTime() + mins * 60000); if (ne - ns < 15 * 60000) return; }
+        if (mins === 0 && dayOff === 0) return;
+        await patchEvent(ev, { start: { dateTime: ns.toISOString() }, end: { dateTime: ne.toISOString() } });
+        toast("更新しました");
+      } else {
+        // グリッドのカード: 横=日、縦=時刻（28px=1時間）
+        const colW = opt.columnEl ? opt.columnEl.getBoundingClientRect().width : 80;
+        const dayOff = Math.round(cdx / Math.max(40, colW));
+        const mins = Math.round((cdy / 28 * 60) / 15) * 15;
+        if (dayOff === 0 && mins === 0) return;
+        let ns = addDays(ev.start, dayOff), ne = addDays(ev.end, dayOff);
+        ns = new Date(ns.getTime() + mins * 60000); ne = new Date(ne.getTime() + mins * 60000);
+        await patchEvent(ev, { start: { dateTime: ns.toISOString() }, end: { dateTime: ne.toISOString() } });
+        toast("移動しました");
+      }
+      await refresh();
+    } catch (err) { toast(err.message); }
+  };
+  el.addEventListener("pointerup", (e) => { if (e.pointerId === pid) finish(true); });
+  el.addEventListener("pointercancel", () => finish(false));
+}
+function attachCreateGesture(bg, day) {
+  let timer = null, pid = null, sx = 0, sy = 0;
+  bg.addEventListener("pointerdown", (e) => {
+    pid = e.pointerId; sx = e.clientX; sy = e.clientY;
+    timer = setTimeout(() => {
+      const r = bg.getBoundingClientRect();
+      const hour = Math.min(23, Math.max(0, Math.floor((sy - r.top) / HOUR_H)));
+      openCreate(day, hour);
+    }, 450);
+  });
+  bg.addEventListener("pointermove", (e) => { if (Math.hypot(e.clientX - sx, e.clientY - sy) > 9) { clearTimeout(timer); timer = null; } });
+  const clear = () => { clearTimeout(timer); timer = null; pid = null; };
+  bg.addEventListener("pointerup", clear);
+  bg.addEventListener("pointercancel", clear);
+}
+async function patchEvent(ev, body) {
+  await api("/calendars/" + encodeURIComponent(ev.calendarId) + "/events/" + encodeURIComponent(ev.id), { method: "PATCH", body: JSON.stringify(body) });
+}
+
+/* ================= 詳細・編集・作成モーダル ================= */
+const modalBack = document.getElementById("modalBack");
+const modal = document.getElementById("modal");
+function closeModal() { modalBack.classList.add("hidden"); modal.innerHTML = ""; }
+modalBack.addEventListener("click", (e) => { if (e.target === modalBack) closeModal(); });
+function openDetail(ev) {
+  const when = ev.allDay
+    ? isoDate(ev.start) + (ev.end - ev.start > 86400000 ? " 〜 " + isoDate(addDays(ev.end, -1)) : "") + "（終日）"
+    : ev.start.getFullYear() + "/" + (ev.start.getMonth() + 1) + "/" + ev.start.getDate() + " " + fmtRange(ev.start, ev.end);
+  modal.innerHTML =
+    "<h2>" + esc(ev.title) + "</h2>" +
+    '<div class="row"><span class="k">日時</span>' + esc(when) + "</div>" +
+    '<div class="row"><span class="k">カレンダー</span>' + esc(ev.calendarName) + "</div>" +
+    (ev.location ? '<div class="row"><span class="k">場所</span>' + esc(ev.location) + "</div>" : "") +
+    (ev.notes ? '<div class="row"><span class="k">メモ</span>' + esc(ev.notes).replace(/\n/g, "<br>") + "</div>" : "") +
+    '<div class="btns">' +
+    (ev.writable ? '<button id="mEdit" class="primary">編集</button>' : "") +
+    '<button id="mClose">閉じる</button></div>';
+  modalBack.classList.remove("hidden");
+  document.getElementById("mClose").onclick = closeModal;
+  if (ev.writable) document.getElementById("mEdit").onclick = () => openEdit(ev);
+}
+function dtLocal(d) {
+  const p = (n) => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes());
+}
+function openEdit(ev) {
+  modal.innerHTML =
+    "<h2>予定を編集</h2>" +
+    '<div class="row"><span class="k">タイトル</span><input type="text" id="eTitle" value="' + esc(ev.title) + '"></div>' +
+    '<label class="chk"><input type="checkbox" id="eAllDay" ' + (ev.allDay ? "checked" : "") + "> 終日</label>" +
+    '<div class="row"><span class="k">開始</span><input type="datetime-local" id="eStart" value="' + dtLocal(ev.start) + '"></div>' +
+    '<div class="row"><span class="k">終了</span><input type="datetime-local" id="eEnd" value="' + dtLocal(ev.end) + '"></div>' +
+    '<div class="row"><span class="k">場所</span><input type="text" id="eLoc" value="' + esc(ev.location) + '"></div>' +
+    '<div class="row"><span class="k">メモ</span><textarea id="eNotes">' + esc(ev.notes) + "</textarea></div>" +
+    '<div class="btns"><button id="eSave" class="primary">保存</button><button id="eDel" class="danger">削除</button><button id="eCancel">キャンセル</button></div>';
+  document.getElementById("eCancel").onclick = () => openDetail(ev);
+  document.getElementById("eSave").onclick = async () => {
+    try {
+      const allDay = document.getElementById("eAllDay").checked;
+      const s = new Date(document.getElementById("eStart").value), e2 = new Date(document.getElementById("eEnd").value);
+      const body = { summary: document.getElementById("eTitle").value, location: document.getElementById("eLoc").value, description: document.getElementById("eNotes").value };
+      if (allDay) { body.start = { date: isoDate(s) }; body.end = { date: isoDate(e2 <= s ? addDays(s, 1) : e2) }; }
+      else { body.start = { dateTime: s.toISOString() }; body.end = { dateTime: e2.toISOString() }; }
+      await patchEvent(ev, body);
+      closeModal(); toast("保存しました"); await refresh();
+    } catch (err) { toast(err.message); }
+  };
+  document.getElementById("eDel").onclick = async () => {
+    if (!confirm("この予定を削除しますか？")) return;
+    try {
+      await api("/calendars/" + encodeURIComponent(ev.calendarId) + "/events/" + encodeURIComponent(ev.id), { method: "DELETE" });
+      closeModal(); toast("削除しました"); await refresh();
+    } catch (err) { toast(err.message); }
+  };
+}
+function openCreate(day, hour) {
+  const s = new Date(day); s.setHours(hour ?? 9, 0, 0, 0);
+  const e = new Date(s.getTime() + 3600000);
+  const writable = calendars.filter(c => c.accessRole === "owner" || c.accessRole === "writer");
+  modal.innerHTML =
+    "<h2>新しい予定</h2>" +
+    '<div class="row"><span class="k">タイトル</span><input type="text" id="cTitle" placeholder="タイトル"></div>' +
+    '<div class="row"><span class="k">カレンダー</span><select id="cCal">' + writable.map(c => '<option value="' + esc(c.id) + '">' + esc(c.summary) + "</option>").join("") + "</select></div>" +
+    '<label class="chk"><input type="checkbox" id="cAllDay"> 終日</label>' +
+    '<div class="row"><span class="k">開始</span><input type="datetime-local" id="cStart" value="' + dtLocal(s) + '"></div>' +
+    '<div class="row"><span class="k">終了</span><input type="datetime-local" id="cEnd" value="' + dtLocal(e) + '"></div>' +
+    '<div class="btns"><button id="cSave" class="primary">作成</button><button id="cCancel">キャンセル</button></div>';
+  modalBack.classList.remove("hidden");
+  document.getElementById("cCancel").onclick = closeModal;
+  document.getElementById("cSave").onclick = async () => {
+    try {
+      const allDay = document.getElementById("cAllDay").checked;
+      const sv = new Date(document.getElementById("cStart").value), ev2 = new Date(document.getElementById("cEnd").value);
+      const body = { summary: document.getElementById("cTitle").value || "（無題）" };
+      if (allDay) { body.start = { date: isoDate(sv) }; body.end = { date: isoDate(ev2 <= sv ? addDays(sv, 1) : ev2) }; }
+      else { body.start = { dateTime: sv.toISOString() }; body.end = { dateTime: ev2.toISOString() }; }
+      await api("/calendars/" + encodeURIComponent(document.getElementById("cCal").value) + "/events", { method: "POST", body: JSON.stringify(body) });
+      closeModal(); toast("作成しました"); await refresh();
+    } catch (err) { toast(err.message); }
+  };
+}
+function openSettings() {
+  modal.innerHTML =
+    "<h2>設定</h2>" +
+    '<div class="row"><span class="k">累積表示のキーワード</span><input type="text" id="sKw" value="' + esc(rule.keyword) + '"></div>' +
+    '<div class="row"><span class="k">週の目標時間</span><input type="number" id="sGoal" value="' + rule.goal + '" min="1"></div>' +
+    '<div class="row"><span class="k">週の開始曜日（0=日〜6=土）</span><input type="number" id="sDow" value="' + rule.weekStartDow + '" min="0" max="6"></div>' +
+    '<div class="row"><span class="k">週の開始時刻（時）</span><input type="number" id="sHour" value="' + Math.floor(rule.weekStartMin / 60) + '" min="0" max="23"></div>' +
+    '<label class="chk"><input type="checkbox" id="sEnabled" ' + (rule.enabled ? "checked" : "") + "> 累積表示を使う</label>" +
+    '<div class="btns"><button id="sSave" class="primary">保存</button><button id="sCancel">キャンセル</button></div>' +
+    '<p style="color:var(--sub); font-size:12px;">試作版の設定はこの端末のブラウザ内に保存されます。</p>';
+  modalBack.classList.remove("hidden");
+  document.getElementById("sCancel").onclick = closeModal;
+  document.getElementById("sSave").onclick = () => {
+    rule = { keyword: document.getElementById("sKw").value.trim(), goal: Math.max(1, Number(document.getElementById("sGoal").value) || 40),
+             weekStartDow: Math.min(6, Math.max(0, Number(document.getElementById("sDow").value) || 0)),
+             weekStartMin: Math.min(23, Math.max(0, Number(document.getElementById("sHour").value) || 0)) * 60,
+             enabled: document.getElementById("sEnabled").checked };
+    LS.set("rule", rule); closeModal(); render(); toast("設定を保存しました");
+  };
+}
+
+/* ================= 起動・更新 ================= */
+async function refresh() {
+  try { await loadEvents(); render(); }
+  catch (err) { toast(err.message); }
+}
+async function enterApp() {
+  document.getElementById("signin").classList.add("hidden");
+  document.getElementById("app").classList.remove("hidden");
+  try { await loadCalendars(); await refresh(); }
+  catch (err) { toast(err.message); }
+}
+document.getElementById("signinBtn").onclick = () => signIn(false);
+document.getElementById("signoutBtn").onclick = signOut;
+document.getElementById("prevBtn").onclick = () => { anchor = addDays(anchor, -dayCount); refresh(); };
+document.getElementById("nextBtn").onclick = () => { anchor = addDays(anchor, dayCount); refresh(); };
+document.getElementById("todayBtn").onclick = () => { anchor = startOfDay(new Date()); refresh(); };
+document.getElementById("gridBtn").onclick = () => { viewMode = "grid"; LS.set("viewMode", viewMode); render(); };
+document.getElementById("tlBtn").onclick = () => { viewMode = "timeline"; LS.set("viewMode", viewMode); render(); };
+document.getElementById("newBtn").onclick = () => openCreate(new Date(), 9);
+document.getElementById("settingsBtn").onclick = openSettings;
+const daysSel = document.getElementById("daysSel");
+for (let i = 1; i <= 14; i++) { const o = document.createElement("option"); o.value = i; o.textContent = i + "日"; if (i === dayCount) o.selected = true; daysSel.appendChild(o); }
+daysSel.onchange = () => { dayCount = Number(daysSel.value); LS.set("dayCount", dayCount); refresh(); };
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+window.addEventListener("load", initAuth);
+</script>
+</body>
+</html>
