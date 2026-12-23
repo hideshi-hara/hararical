@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>HarariCal</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -128,7 +128,7 @@
   .cdot { display:inline-block; width:12px; height:12px; border-radius:3px; flex:0 0 auto; }
   /* ===== 月表示（分割時の左ペイン） ===== */
   #monthView { flex:1; position:relative; overflow:hidden; }
-  .mScroll { overflow:auto; height:100%; padding:6px; box-sizing:border-box; touch-action: pan-x pan-y; -webkit-overflow-scrolling:touch; }
+  .mScroll { overflow:auto; height:100%; padding:6px 6px 88px; box-sizing:border-box; touch-action: pan-x pan-y; -webkit-overflow-scrolling:touch; }
   .mZoom { min-width:100%; min-height:100%; }
   .mGrid { display:grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto repeat(6, 1fr); gap:3px; height:100%; }
   .mGrid .mwd { text-align:center; font-size:11px; color:var(--sub); padding:2px 0; }
@@ -137,6 +137,25 @@
   .mZoomCtl button { border:none; background:transparent; color:var(--accent); font-size:19px; font-weight:700; width:34px; height:34px; cursor:pointer; }
   .mZoomCtl span { font-size:12px; color:var(--sub); min-width:38px; text-align:center; }
   .mcell .mtitle.more { color:var(--sub); border-left:none; padding-left:0; }
+  #tlHead { display:flex; border-bottom:1px solid var(--line); }
+  #tlHead .sp { width:44px; flex:0 0 auto; }
+  #tlHead .th { flex:1; min-width:0; text-align:center; font-size:12.5px; padding:5px 0 4px; color:var(--text); }
+  #tlHead .th .dn.today { background:#111; color:#fff; border-radius:50%; width:22px; height:22px; line-height:22px; display:inline-block; font-weight:800; }
+  html[data-theme="dark"] #tlHead .th .dn.today { background:#e8eaf2; color:#191d2b; }
+  #tlHead .th.holiday .dn { color:#e03131; font-weight:700; }
+  #tlHead .th.holiday .dn.today { background:#e03131; color:#fff; }
+  .mTopBar { position:sticky; top:-18px; margin:-18px -18px 6px; padding:12px 18px; background:var(--panel); border-bottom:1px solid var(--line); display:flex; align-items:center; gap:8px; z-index:5; }
+  .mTopBar h2 { flex:1; margin:0; }
+  .mTopBar button { border:1px solid var(--line); background:var(--panel); color:var(--text); border-radius:10px; padding:8px 14px; font-size:14px; cursor:pointer; }
+  .mTopBar button.primary { background:var(--accent); color:var(--onaccent); border-color:transparent; font-weight:700; }
+  #modal .row { overflow-wrap:anywhere; }
+  #modal .row a { color:var(--accent); }
+  .lwho.wj { color:#2e7cf6; font-weight:700; }
+  .lwho.wh { color:#8b5cf6; font-weight:700; }
+  .lchip.cj { color:#2e7cf6; border-color:#2e7cf6; }
+  .lchip.ch { color:#8b5cf6; border-color:#8b5cf6; }
+  .lchip.cj.sel { background:#2e7cf6; color:#fff; }
+  .lchip.ch.sel { background:#8b5cf6; color:#fff; }
   .mcell .md { font-size:13px; font-weight:600; }
   .mcell.other .md { color:var(--sub); }
   .mcell.today .md { background:#111; color:#fff; border-radius:50%; width:24px; height:24px; line-height:24px; text-align:center; display:inline-block; font-weight:800; }
@@ -214,6 +233,7 @@
       <div id="grid"></div>
       <div id="monthView" class="hidden"></div>
       <div id="tlWrap" class="hidden">
+        <div id="tlHead"></div>
         <div id="tlAllDay"></div>
         <div id="tlScroll"><div id="tl"></div></div>
       </div>
@@ -270,6 +290,7 @@ let tokenClient = null;
 let calendars = [];          // calendarList items
 let events = [];             // 表示範囲の予定（正規化済み）
 let viewMode = LS.get("viewMode", "grid");
+let lastDayView = LS.get("lastDayView", "grid");
 let rule = Object.assign({ keyword: "勤務", goal: 40, weekStartDow: 1, weekStartMin: 17 * 60, enabled: true }, LS.get("rule", {}));
 
 /* 表示まわりの設定 */
@@ -640,6 +661,27 @@ function isTransferEvent(ev) {
 /* 便名の抽出（航空会社コード＋数字、または航空会社名＋数字＋便） */
 const AIRLINE_CODES = ["NH", "JL", "KE", "OZ", "TW", "7C", "ZE", "BX", "RS", "MM", "GK", "BC", "7G", "6J", "HD", "IJ", "CX", "SQ", "TG", "MH", "VN", "CI", "BR", "DL", "UA", "AA", "LH", "AF", "BA", "KL", "QF", "NZ"];
 const AIRLINE_NAMES = [["全日空", "NH"], ["日本航空", "JL"], ["大韓航空", "KE"], ["アシアナ", "OZ"], ["ピーチ", "MM"], ["スカイマーク", "BC"], ["スターフライヤー", "7G"], ["ソラシド", "6J"], ["エア・ドゥ", "HD"], ["ジェットスター", "GK"], ["チェジュ航空", "7C"], ["ティーウェイ", "TW"], ["エアロK", "RF"], ["ANA", "NH"], ["JAL", "JL"]];
+/* メモ欄のHTML（TripIt等の取り込み予定）を、リンクと改行を生かした表示用HTMLに変換する */
+function richNotesHtml(text) {
+  let str = String(text || "");
+  const links = [];
+  str = str.replace(/<a\s[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, (m, url, label) => {
+    let u = url.replace(/&amp;/g, "&");
+    const qm = u.match(/[?&]q=([^&]+)/);
+    if (/google\.com\/url\?/.test(u) && qm) { try { u = decodeURIComponent(qm[1]); } catch (e) {} }
+    const lab = label.replace(/<[^>]+>/g, "").trim() || u;
+    links.push({ u, lab });
+    return "\u0001" + (links.length - 1) + "\u0002";
+  });
+  str = str.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|tr|h\d)>/gi, "\n").replace(/<[^>]+>/g, "");
+  str = str.replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+  str = esc(str);
+  str = str.replace(/\u0001(\d+)\u0002/g, (m, i) => {
+    const L = links[Number(i)];
+    return '<a href="' + esc(L.u) + '" target="_blank" rel="noopener">' + esc(L.lab) + "</a>";
+  });
+  return str.replace(/\n{3,}/g, "\n\n").replace(/\n/g, "<br>");
+}
 function flightNoOf(ev) {
   const text = ((ev.title || "") + " " + (ev.location || "") + " " + (ev.notes || "")).toUpperCase();
   const m = text.match(/\b([A-Z0-9]{2})\s?(\d{3,4})\b/);
@@ -660,7 +702,7 @@ function riderOf(ev) {
   if (h) return "hideshi";
   return "both";
 }
-function listRow(ev, badgeText, whoText) {
+function listRow(ev, badgeText, whoText, whoCls) {
   const row = document.createElement("div");
   row.className = "lrow" + (isPastEvent(ev) ? " past" : "");
   const when = ev.allDay
@@ -670,7 +712,7 @@ function listRow(ev, badgeText, whoText) {
   row.innerHTML = '<div class="lrow1">' +
     (badgeText ? '<span class="lbadge">' + esc(badgeText) + "</span>" : "") +
     '<span class="ld">' + esc(when) + "</span>" +
-    (whoText ? '<span class="lwho">' + esc(whoText) + "</span>" : "") +
+    (whoText ? '<span class="lwho' + (whoCls ? " " + whoCls : "") + '">' + esc(whoText) + "</span>" : "") +
     (fl ? '<a class="linfo" href="https://www.flightstats.com/v2/flight-tracker/' + fl.code + "/" + fl.num + '" target="_blank" rel="noopener">ⓘ</a>' : "") +
     "</div>" +
     '<div class="lt">' + esc(ev.title) + "</div>";
@@ -696,8 +738,8 @@ function renderTravelRows() {
     return b;
   };
   bar.appendChild(mkChip("all", t("filterAll")));
-  bar.appendChild(mkChip("jaehwi", "재휘"));
-  bar.appendChild(mkChip("hideshi", "히데시"));
+  const cj = mkChip("jaehwi", "재휘"); cj.classList.add("cj"); bar.appendChild(cj);
+  const ch = mkChip("hideshi", "히데시"); ch.classList.add("ch"); bar.appendChild(ch);
   listBodyEl.appendChild(bar);
   const shown = travelCache.filter(ev => travelFilter === "all" || riderOf(ev) === "both" || riderOf(ev) === travelFilter);
   if (!shown.length) {
@@ -709,7 +751,7 @@ function renderTravelRows() {
   for (const ev of shown) {
     const dnum = Math.round((startOfDay(ev.start) - listFrom) / 86400000);
     const r = riderOf(ev);
-    listBodyEl.appendChild(listRow(ev, dnum <= 0 ? t("today") : t("daysLater").replace("{n}", dnum), r === "both" ? null : (r === "jaehwi" ? "재휘" : "히데시")));
+    listBodyEl.appendChild(listRow(ev, dnum <= 0 ? t("today") : t("daysLater").replace("{n}", dnum), r === "both" ? null : (r === "jaehwi" ? "재휘" : "히데시"), r === "jaehwi" ? "wj" : (r === "hideshi" ? "wh" : null)));
   }
 }
 async function renderList() {
@@ -967,6 +1009,11 @@ const HOUR_H = 56;
 function renderTimeline() {
   cumMap = cumulativeLabels();
   const ds = days();
+  const headEl = document.getElementById("tlHead");
+  const todayIsoTl = isoDate(new Date());
+  headEl.innerHTML = '<div class="sp"></div>' + ds.map(day =>
+    '<div class="th' + (holidayDates.has(isoDate(day)) ? " holiday" : "") + '"><span class="dow">' + WD[day.getDay()] + '</span> <span class="dn' + (isoDate(day) === todayIsoTl ? " today" : "") + '">' + day.getDate() + "</span></div>"
+  ).join("");
   const adHost = document.getElementById("tlAllDay");
   adHost.innerHTML = "";
   adHost.appendChild(allDayBandEl(ds, true));
@@ -1096,6 +1143,20 @@ function applyMonthZoom() {
   const pct = monthEl.querySelector("#mzPct");
   if (pct) pct.textContent = Math.round(monthZoom * 100) + "%";
 }
+function refreshMonthZoomed() {
+  const sc = monthEl.querySelector(".mScroll");
+  let fx = 0, fy = 0;
+  if (sc) {
+    fx = sc.scrollWidth > sc.clientWidth ? sc.scrollLeft / (sc.scrollWidth - sc.clientWidth) : 0;
+    fy = sc.scrollHeight > sc.clientHeight ? sc.scrollTop / (sc.scrollHeight - sc.clientHeight) : 0;
+  }
+  renderMonth();
+  const sc2 = monthEl.querySelector(".mScroll");
+  if (sc2) {
+    sc2.scrollLeft = fx * Math.max(0, sc2.scrollWidth - sc2.clientWidth);
+    sc2.scrollTop = fy * Math.max(0, sc2.scrollHeight - sc2.clientHeight);
+  }
+}
 function renderMonth() {
   cumMap = cumulativeLabels();
   const y = monthCursor.getFullYear(), m = monthCursor.getMonth();
@@ -1108,11 +1169,12 @@ function renderMonth() {
     const day = addDays(gs, i);
     const dayEvs = events.filter(ev => ev.start < addDays(day, 1) && ev.end > day).sort((a, b) => a.start - b.start);
     let lines = "";
-    dayEvs.slice(0, 4).forEach(ev => {
+    const maxLines = Math.max(3, Math.min(14, Math.round(3 * monthZoom)));
+    dayEvs.slice(0, maxLines).forEach(ev => {
       const label = ev.allDay ? ev.title : fmtTime(ev.start) + " " + ev.title;
       lines += '<div class="mtitle" style="border-left:3px solid ' + esc(ev.color) + ';padding-left:3px">' + esc(label) + "</div>";
     });
-    if (dayEvs.length > 4) lines += '<div class="mtitle more">' + esc(t("otherCount").replace("{n}", dayEvs.length - 4)) + "</div>";
+    if (dayEvs.length > maxLines) lines += '<div class="mtitle more">' + esc(t("otherCount").replace("{n}", dayEvs.length - maxLines)) + "</div>";
     html += '<div class="mcell' + (day.getMonth() !== m ? " other" : "") + (isoDate(day) === todayIso ? " today" : "") + (holidayDates.has(isoDate(day)) ? " holiday" : "") + (isoDate(day) === isoDate(selectedDay) ? " selected" : "") + '" data-date="' + isoDate(day) + '">' +
       '<div class="md">' + day.getDate() + "</div>" + lines + "</div>";
   }
@@ -1120,37 +1182,36 @@ function renderMonth() {
     '<div class="mZoomCtl"><button id="mzOut">−</button><span id="mzPct"></span><button id="mzIn">＋</button></div>';
   monthEl.innerHTML = html;
   applyMonthZoom();
-  document.getElementById("mzIn").onclick = () => setMonthZoom(monthZoom * 1.25);
-  document.getElementById("mzOut").onclick = () => setMonthZoom(monthZoom / 1.25);
+  document.getElementById("mzIn").onclick = () => { setMonthZoom(monthZoom * 1.25); refreshMonthZoomed(); };
+  document.getElementById("mzOut").onclick = () => { setMonthZoom(monthZoom / 1.25); refreshMonthZoomed(); };
   const sc = monthEl.querySelector(".mScroll");
-  const ptrs = new Map();
-  let pinchD = 0;
-  sc.addEventListener("pointerdown", e => {
-    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (ptrs.size === 2) {
-      const p = [...ptrs.values()];
-      pinchD = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
-      sc.style.touchAction = "none";
+  let pinchDist = 0, pinching = false;
+  sc.addEventListener("touchstart", e => {
+    if (e.touches.length === 2) {
+      pinching = true;
+      pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
     }
-  });
-  sc.addEventListener("pointermove", e => {
-    if (!ptrs.has(e.pointerId)) return;
-    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (ptrs.size === 2 && pinchD > 0) {
-      const p = [...ptrs.values()];
-      const d = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
-      if (d > 0) { setMonthZoom(monthZoom * d / pinchD, true); pinchD = d; }
+  }, { passive: true });
+  sc.addEventListener("touchmove", e => {
+    if (pinching && e.touches.length === 2) {
+      e.preventDefault();
+      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      if (pinchDist > 0 && d > 0) { setMonthZoom(monthZoom * d / pinchDist, true); pinchDist = d; }
     }
-  });
-  const endPtr = e => {
-    ptrs.delete(e.pointerId);
-    if (ptrs.size < 2) { pinchD = 0; sc.style.touchAction = ""; LS.set("monthZoom", String(monthZoom)); }
+  }, { passive: false });
+  const pinchEnd = e => {
+    if (pinching && e.touches.length < 2) {
+      pinching = false;
+      LS.set("monthZoom", String(monthZoom));
+      refreshMonthZoomed();
+    }
   };
-  sc.addEventListener("pointerup", endPtr);
-  sc.addEventListener("pointercancel", endPtr);
+  sc.addEventListener("touchend", pinchEnd);
+  sc.addEventListener("touchcancel", pinchEnd);
+  sc.addEventListener("gesturestart", e => e.preventDefault());
   monthEl.querySelectorAll(".mcell").forEach(c => { c.onclick = () => {
     const d = new Date(c.dataset.date + "T00:00:00");
-    if (!splitActive() && viewMode === "month") { anchor = d; selectedDay = d; viewMode = "grid"; LS.set("viewMode", viewMode); render(); }
+    if (!splitActive() && viewMode === "month") { anchor = d; selectedDay = d; viewMode = "grid"; lastDayView = "grid"; LS.set("viewMode", viewMode); LS.set("lastDayView", lastDayView); render(); }
     else selectDay(d);
   }; });
 }
@@ -1322,7 +1383,7 @@ function openDetail(ev, siblings, sIdx) {
     '<div class="row"><span class="k">' + t("calendar") + "</span>" + esc(ev.calendarName) + "</div>" +
     '<div class="row"><span class="k">' + t("notifyLabel") + "</span>" + esc(reminderText(ev)) + "</div>" +
     (ev.location ? '<div class="row"><span class="k">' + t("location") + "</span>" + esc(ev.location) + "</div>" : "") +
-    (ev.notes ? '<div class="row"><span class="k">' + t("notes") + "</span>" + esc(ev.notes).replace(/\n/g, "<br>") + "</div>" : "") +
+    (ev.notes ? '<div class="row"><span class="k">' + t("notes") + "</span>" + richNotesHtml(ev.notes) + "</div>" : "") +
     (flightNoOf(ev) ? '<div class="btns"><button id="dFlight">' + t("flightStatus") + " (" + flightNoOf(ev).code + flightNoOf(ev).num + ")</button></div>" : "") +
     '<div class="btns">' +
     (siblings.length > 1 ? '<button id="dPrev"' + (sIdx <= 0 ? " disabled" : "") + ">" + t("prevEv") + '</button><button id="dNext"' + (sIdx >= siblings.length - 1 ? " disabled" : "") + ">" + t("nextEv") + "</button>" : "") +
@@ -1415,7 +1476,7 @@ function openSettings() {
     '<label class="chk"><input type="checkbox" class="calVis" data-id="' + esc(c.id) + '"' + (isCalVisible(c) ? " checked" : "") + '><span class="cdot" style="background:' + esc(c.backgroundColor || "#888") + '"></span>' + esc(c.summary) + (c.primary ? t("primarySuffix") : "") + "</label>"
   ).join("");
   modal.innerHTML =
-    "<h2>" + t("settings") + "</h2>" +
+    '<div class="mTopBar"><h2>' + t("settings") + '</h2><button id="sCancel">' + t("cancel") + '</button><button id="sSave" class="primary">' + t("save") + "</button></div>" +
     "<h3>" + t("display") + "</h3>" +
     '<div class="row"><span class="k">' + t("langLabel") + '</span><select id="sLang">' +
     '<option value="ja"' + (lang === "ja" ? " selected" : "") + ">日本語</option>" +
@@ -1464,7 +1525,6 @@ function openSettings() {
     '<div class="btns"><button id="newCalBtn">' + t("create") + "</button></div>" +
     "<h3>" + t("account") + "</h3>" +
     '<div class="btns"><button id="sSignout" class="danger">' + t("logout") + "</button></div>" +
-    '<div class="btns"><button id="sSave" class="primary">' + t("save") + '</button><button id="sCancel">' + t("cancel") + "</button></div>" +
     '<p style="color:var(--sub); font-size:12px;">' + t("savedNote") + "</p>";
   modalBack.classList.remove("hidden");
   document.querySelectorAll(".calVis").forEach(cb => {
@@ -1634,8 +1694,8 @@ document.getElementById("viewBtn").onclick = (e) => { e.stopPropagation(); viewP
 document.addEventListener("click", (e) => {
   if (!viewPop.classList.contains("hidden") && !viewPop.contains(e.target)) viewPop.classList.add("hidden");
 });
-document.getElementById("viewGrid").onclick = () => { listMode = null; viewMode = "grid"; LS.set("viewMode", viewMode); viewPop.classList.add("hidden"); render(); };
-document.getElementById("viewTl").onclick = () => { listMode = null; viewMode = "timeline"; LS.set("viewMode", viewMode); viewPop.classList.add("hidden"); render(); };
+document.getElementById("viewGrid").onclick = () => { listMode = null; viewMode = "grid"; lastDayView = "grid"; LS.set("viewMode", viewMode); LS.set("lastDayView", lastDayView); viewPop.classList.add("hidden"); render(); };
+document.getElementById("viewTl").onclick = () => { listMode = null; viewMode = "timeline"; lastDayView = "timeline"; LS.set("viewMode", viewMode); LS.set("lastDayView", lastDayView); viewPop.classList.add("hidden"); render(); };
 document.getElementById("viewMonth").onclick = () => { listMode = null; viewMode = "month"; LS.set("viewMode", viewMode); monthCursor = new Date(anchor.getFullYear(), anchor.getMonth(), 1); viewPop.classList.add("hidden"); refresh(); };
 document.getElementById("viewKawa").onclick = () => { listMode = "kawa"; listFrom = startOfDay(new Date()); viewPop.classList.add("hidden"); render(); };
 document.getElementById("viewTravel").onclick = () => { listMode = "travel"; listFrom = startOfDay(new Date()); viewPop.classList.add("hidden"); render(); };
@@ -1652,6 +1712,7 @@ function syncDaysSelLabels() { [...daysSel.options].forEach(o => { o.textContent
 syncDaysSel();
 daysSel.onchange = () => {
   const v = Number(daysSel.value);
+  if (viewMode === "month") { viewMode = lastDayView; LS.set("viewMode", viewMode); }
   if (innerMode) { innerDays = v; LS.set("innerDays", v); } else { outerDays = v; LS.set("outerDays", v); }
   dayCount = v; anchor = homeAnchor(); refresh();
 };
