@@ -17,7 +17,19 @@
   #app { display:flex; flex-direction:column; position:fixed; inset:0; }
   button { font: inherit; cursor: pointer; }
   header { position: sticky; top:0; z-index: 30; background:var(--panel); border-bottom:1px solid var(--line); padding: 7px 8px; display:flex; align-items:center; gap:5px; flex-wrap:nowrap; }
-  header .title { font-weight:700; font-size:16px; margin-right:auto; white-space:nowrap; }
+  header .title { font-weight:700; font-size:16px; flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  header button { flex:0 0 auto; }
+  #listView { flex:1; min-width:0; overflow-y:auto; background:var(--panel); }
+  #app.listmode #mainPane, #app.listmode #dayPane { display:none !important; }
+  .lrow { display:flex; gap:10px; align-items:baseline; padding:11px 14px; border-bottom:1px solid var(--line); cursor:pointer; }
+  .lrow .ld { color:var(--sub); font-size:12.5px; white-space:nowrap; }
+  .lrow .lt { font-size:14.5px; font-weight:600; }
+  .lbadge { flex:0 0 auto; background:var(--accent); color:var(--onaccent); border-radius:9px; padding:2px 8px; font-size:12px; font-weight:700; white-space:nowrap; }
+  .lempty { padding:22px 16px; color:var(--sub); font-size:14px; }
+  .lfilter { display:flex; gap:8px; padding:10px 14px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--panel); z-index:2; }
+  .lchip { border:1px solid var(--line); background:var(--panel); color:var(--text); border-radius:14px; padding:5px 13px; font-size:13px; cursor:pointer; }
+  .lchip.sel { background:var(--accent); color:var(--onaccent); border-color:transparent; font-weight:700; }
+  .lwho { color:var(--accent); font-size:12px; font-weight:700; white-space:nowrap; }
   header button, header select { border:1px solid var(--line); background:var(--panel); color:var(--text); border-radius:8px; padding:5px 8px; font-size:13px; white-space:nowrap; }
   header button.navbtn { background:var(--navbg); color:var(--navfg); border-color:transparent; font-weight:700; font-size:15px; padding:5px 10px; }
   header button.viewbtn { background:var(--panel); color:var(--accent); border:1.5px solid var(--accent); font-weight:700; }
@@ -167,6 +179,8 @@
   <div id="viewPop" class="hidden">
     <div class="vrow" id="viewGrid">グリッド</div>
     <div class="vrow" id="viewTl">タイムライン</div>
+    <div class="vrow" id="viewKawa">河口湖の全日予定</div>
+    <div class="vrow" id="viewTravel">飛行機・船の予定</div>
     <div class="vrow" id="viewToday">今日へ</div>
     <div class="vsep"></div>
     <div class="vlab" id="popDaysLabel">表示日数</div>
@@ -190,6 +204,7 @@
       <div id="dayPaneAllDay"></div>
       <div id="dayPaneScroll"><div id="dayPaneTl"></div></div>
     </div>
+    <div id="listView" class="hidden"><div id="listBody"></div></div>
   </div>
   <button id="fabBtn" aria-label="新しい予定">＋</button>
 </div>
@@ -267,6 +282,12 @@ const STR = {
 Object.assign(STR.ja, { themeLabel: "色使い", themeA: "A クール（淡い背景）", themeB: "B ウォーム（クリーム背景）", gridStyleLabel: "グリッドの時間予定", gridPack: "上に詰めて表示", linesPerHourLabel: "時間軸スタイルで1時間あたりの行数", weekStartDisplay: "表示の週の始まり（7日以上の表示で使用）", addRule: "通知を追加", keyword: "キーワード", goalHours: "週の目標時間", addByIdLabel: "カレンダーIDで追加（共有・公開カレンダー）", rowSuffix: "行", weekStartDowLabel: "週の開始曜日（0=日〜6=土）", weekStartHourLabel: "週の開始時刻（時）", useCumLabel: "累積表示を使う", visNote: "表示のオン・オフは即反映", calIdPh: "カレンダーID", addByIdBtn: "IDで追加", calNamePh: "カレンダー名", primarySuffix: "（メイン）", savedNote: "設定はこの端末のブラウザ内に保存されます。" });
 Object.assign(STR.en, { themeLabel: "Theme", gridStyleLabel: "Timed events in grid", linesPerHourLabel: "Lines per hour (time-axis style)", weekStartDisplay: "Week starts on (used for 7+ days)", addRule: "Add notification", keyword: "Keyword", goalHours: "Weekly goal hours", addByIdLabel: "Add by calendar ID (shared/public)", rowSuffix: "", weekStartDowLabel: "Week start day (0=Sun–6=Sat)", weekStartHourLabel: "Week start hour", useCumLabel: "Use cumulative totals", visNote: "Visibility changes apply immediately", calIdPh: "Calendar ID", addByIdBtn: "Add by ID", calNamePh: "Calendar name", primarySuffix: " (Primary)", savedNote: "Settings are stored in this device's browser." });
 Object.assign(STR.ko, { themeLabel: "색상 테마", gridStyleLabel: "격자의 시간 일정", gridPack: "위에 채워서 표시", linesPerHourLabel: "시간축 스타일에서 시간당 줄 수", weekStartDisplay: "표시의 주 시작 (7일 이상 표시에서 사용)", addRule: "알림 추가", keyword: "키워드", goalHours: "주 목표 시간", addByIdLabel: "캘린더 ID로 추가 (공유·공개)", rowSuffix: "줄", weekStartDowLabel: "주 시작 요일 (0=일~6=토)", weekStartHourLabel: "주 시작 시각 (시)", useCumLabel: "누적 표시 사용", visNote: "표시 켜기/끄기는 바로 반영됩니다", calIdPh: "캘린더 ID", addByIdBtn: "ID로 추가", calNamePh: "캘린더 이름", primarySuffix: " (기본)", savedNote: "설정은 이 기기의 브라우저에 저장됩니다." });
+Object.assign(STR.ja, { filterAll: "すべて" });
+Object.assign(STR.en, { filterAll: "All" });
+Object.assign(STR.ko, { filterAll: "전체" });
+Object.assign(STR.ja, { kawaList: "河口湖の全日予定", travelList: "飛行機・船の予定", daysLater: "{n}日後", noEvents: "予定がありません", kawaNotFound: "名前に「河口湖」を含むカレンダーが見つかりません" });
+Object.assign(STR.en, { kawaList: "Lake Kawaguchi all-day events", travelList: "Flights & ships", daysLater: "in {n}d", noEvents: "No events", kawaNotFound: "No calendar with 'Kawaguchiko' in its name was found" });
+Object.assign(STR.ko, { kawaList: "가와구치코 종일 일정", travelList: "비행기·배 일정", daysLater: "{n}일 후", noEvents: "일정이 없습니다", kawaNotFound: "이름에 '가와구치코'가 포함된 캘린더가 없습니다" });
 Object.assign(STR.ja, { gsiFail: "Google サインインの読み込みに失敗しました。通信環境を確認して、このページを再読み込みしてください。", signinFail: "サインインできませんでした: ", sessionExpired: "サインインの有効期限が切れました", sessionExpiredLong: "サインインの有効期限が切れました。もう一度サインインしてください", apiError: "API エラー ", readOnly: "このカレンダーは読み取り専用です", moved: "移動しました", addFail: "追加できませんでした: ", createFail: "作成できませんでした: ", gmailError: "Gmail API エラー ", startsIn: "（{n}分後に開始）", startingSoon: "（まもなく開始）" });
 Object.assign(STR.en, { gsiFail: "Failed to load Google Sign-In. Check your connection and reload this page.", signinFail: "Couldn't sign in: ", sessionExpired: "Your sign-in has expired", sessionExpiredLong: "Your sign-in has expired. Please sign in again", apiError: "API error ", readOnly: "This calendar is read-only", moved: "Moved", addFail: "Couldn't add: ", createFail: "Couldn't create: ", gmailError: "Gmail API error ", startsIn: " (starts in {n} min)", startingSoon: " (starting soon)" });
 Object.assign(STR.ko, { gsiFail: "Google 로그인을 불러오지 못했습니다. 연결을 확인하고 이 페이지를 새로고침하세요.", signinFail: "로그인할 수 없었습니다: ", sessionExpired: "로그인이 만료되었습니다", sessionExpiredLong: "로그인이 만료되었습니다. 다시 로그인하세요", apiError: "API 오류 ", readOnly: "이 캘린더는 읽기 전용입니다", moved: "이동했습니다", addFail: "추가할 수 없었습니다: ", createFail: "만들 수 없었습니다: ", gmailError: "Gmail API 오류 ", startsIn: " ({n}분 후 시작)", startingSoon: " (곧 시작)" });
@@ -276,7 +297,7 @@ Object.assign(STR.ko, { noRules: "알림이 설정되어 있지 않습니다. �
 function t(k) { return (STR[lang] && STR[lang][k]) !== undefined ? STR[lang][k] : STR.ja[k] || k; }
 const DOWS = { ja: ["日", "月", "火", "水", "木", "金", "土"], en: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], ko: ["일", "월", "화", "수", "목", "금", "토"] };
 const DOW_LONG = { ja: ["日曜", "月曜", "火曜", "水曜", "木曜", "金曜", "土曜"], en: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], ko: ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"] };
-const MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MONTHS_EN = ["Jan.", "Feb.", "Mar.", "Apr.", "May", "Jun.", "Jul.", "Aug.", "Sep.", "Oct.", "Nov.", "Dec."];
 function fmtYM(d) { if (lang === "en") return MONTHS_EN[d.getMonth()] + " " + d.getFullYear(); if (lang === "ko") return d.getFullYear() + "년 " + (d.getMonth() + 1) + "월"; return d.getFullYear() + "年" + (d.getMonth() + 1) + "月"; }
 function fmtDayHead(day) { if (lang === "en") return MONTHS_EN[day.getMonth()] + " " + day.getDate() + " (" + DOWS[lang][day.getDay()] + ")"; if (lang === "ko") return (day.getMonth() + 1) + "월 " + day.getDate() + "일 (" + DOWS[lang][day.getDay()] + ")"; return (day.getMonth() + 1) + "月" + day.getDate() + "日（" + DOWS[lang][day.getDay()] + "）"; }
 function fmtHourLabel(h) { if (lang === "en") return (((h + 11) % 12) + 1) + (h < 12 ? " AM" : " PM"); return h + (lang === "ko" ? "시" : "時"); }
@@ -292,6 +313,8 @@ function applyStaticTexts() {
   set("todayBtn", t("today"));
   set("viewGrid", t("grid"));
   set("viewTl", t("timeline"));
+  set("viewKawa", t("kawaList"));
+  set("viewTravel", t("travelList"));
   set("viewToday", t("goToday"));
   set("popDaysLabel", t("daysLabel"));
   set("leftWeek", t("week"));
@@ -452,7 +475,7 @@ async function loadEvents() {
   events = lists.flat().sort((a, b) => a.start - b.start);
   // 日本の祝日（祝日カレンダーがあれば、その日付を集める。非表示のカレンダーでも取得する）
   holidayDates = new Set();
-  const holCal = calendars.find(c => /holiday/i.test(c.id) || /祝日/.test(c.summary || ""));
+  const holCal = calendars.find(c => /japanese/i.test(c.id)) || calendars.find(c => /日本/.test(c.summary || "")) || calendars.find(c => /holiday/i.test(c.id) || /祝日/.test(c.summary || ""));
   if (holCal) {
     let holEvents = events.filter(e => e.calendarId === holCal.id && e.allDay);
     if (!isCalVisible(holCal)) {
@@ -520,9 +543,18 @@ function days() { return Array.from({ length: dayCount }, (_, i) => addDays(anch
 function hourH() { return linesPerHour * 19; }
 function render() {
   const ds = days();
+  document.getElementById("viewGrid").classList.toggle("sel", !listMode && viewMode === "grid");
+  document.getElementById("viewTl").classList.toggle("sel", !listMode && viewMode === "timeline");
+  document.getElementById("viewKawa").classList.toggle("sel", listMode === "kawa");
+  document.getElementById("viewTravel").classList.toggle("sel", listMode === "travel");
+  appEl.classList.toggle("listmode", !!listMode);
+  document.getElementById("listView").classList.toggle("hidden", !listMode);
+  if (listMode) {
+    document.getElementById("rangeTitle").textContent = t(listMode === "kawa" ? "kawaList" : "travelList");
+    renderList();
+    return;
+  }
   document.getElementById("rangeTitle").textContent = fmtYM(ds[0]);
-  document.getElementById("viewGrid").classList.toggle("sel", viewMode === "grid");
-  document.getElementById("viewTl").classList.toggle("sel", viewMode === "timeline");
   const split = splitActive();
   appEl.classList.toggle("split", split);
   const showMonth = split && viewMode === "grid" && leftMode === "month";
@@ -537,6 +569,78 @@ function render() {
   if (split) renderDayPane();
   requestAnimationFrame(setupMarquee);
 }
+/* ================= リスト表示（河口湖の全日予定 / 飛行機・船の予定） ================= */
+let listMode = null;                    // null | "kawa" | "travel"
+let listFrom = startOfDay(new Date());  // リストの起点日（既定は当日）
+const listViewEl = document.getElementById("listView");
+const listBodyEl = document.getElementById("listBody");
+function addMonths(d, n) { const x = new Date(d); x.setMonth(x.getMonth() + n); return x; }
+async function fetchRange(cals, from, to) {
+  const qs = "?singleEvents=true&orderBy=startTime&timeMin=" + encodeURIComponent(from.toISOString()) + "&timeMax=" + encodeURIComponent(to.toISOString());
+  const lists = await Promise.all(cals.map(async cal => {
+    try {
+      const data = await api("/calendars/" + encodeURIComponent(cal.id) + "/events" + qs);
+      return (data.items || []).map(ev => normalize(ev, cal));
+    } catch { return []; }
+  }));
+  return lists.flat().sort((a, b) => a.start - b.start);
+}
+const TRAVEL_KW = ["飛行機", "フライト", "搭乗", "空港", "羽田", "成田", "関空", "セントレア", "中部国際", "航空", "エアライン", "ANA", "JAL", "フェリー", "クルーズ", "旅客船", "高速船", "船便", "✈", "⛴", "🛳"];
+function isTravelEvent(ev) {
+  const text = (ev.title || "") + " " + (ev.location || "");
+  return TRAVEL_KW.some(k => text.includes(k));
+}
+/* 乗る人: 재휘 / 히데시 が入っていればその人だけ、하라리 または名前なしは二人とも */
+let travelFilter = LS.get("travelFilter", "all");   // all | jaehwi | hideshi
+function riderOf(ev) {
+  const text = (ev.title || "") + " " + (ev.location || "");
+  const j = text.includes("재휘"), h = text.includes("히데시");
+  if (j && h) return "both";
+  if (j) return "jaehwi";
+  if (h) return "hideshi";
+  return "both";
+}
+function listRow(ev, badgeText, whoText) {
+  const row = document.createElement("div");
+  row.className = "lrow" + (isPastEvent(ev) ? " past" : "");
+  const when = ev.allDay
+    ? fmtDayHead(ev.start) + (ev.end - ev.start > 86400000 ? " 〜 " + fmtDayHead(addDays(ev.end, -1)) : "")
+    : fmtDayHead(ev.start) + " " + fmtRange(ev.start, ev.end);
+  row.innerHTML = (badgeText ? '<span class="lbadge">' + esc(badgeText) + "</span>" : "") +
+    '<span class="ld">' + esc(when) + "</span>" +
+    (whoText ? '<span class="lwho">' + esc(whoText) + "</span>" : "") +
+    '<span class="lt">' + esc(ev.title) + "</span>";
+  row.onclick = () => openDetail(ev);
+  return row;
+}
+async function renderList() {
+  listBodyEl.innerHTML = '<div class="lempty">' + esc(t("loading")) + "</div>";
+  try {
+    if (listMode === "kawa") {
+      const cals = calendars.filter(c => /河口湖|kawaguchiko/i.test(c.summary || ""));
+      if (!cals.length) { listBodyEl.innerHTML = '<div class="lempty">' + esc(t("kawaNotFound")) + "</div>"; return; }
+      const to = addMonths(listFrom, 3);
+      const all = await fetchRange(cals, addDays(listFrom, -92), to);
+      const list = all.filter(ev => ev.allDay && ev.end > listFrom && ev.start < to);
+      listBodyEl.innerHTML = "";
+      if (!list.length) listBodyEl.innerHTML = '<div class="lempty">' + esc(t("noEvents")) + "</div>";
+      for (const ev of list) listBodyEl.appendChild(listRow(ev, null));
+    } else if (listMode === "travel") {
+      const to = addMonths(listFrom, 12);
+      const all = await fetchRange(calendars.filter(isCalVisible), listFrom, to);
+      const list = all.filter(ev => ev.end > listFrom && isTravelEvent(ev));
+      listBodyEl.innerHTML = "";
+      if (!list.length) listBodyEl.innerHTML = '<div class="lempty">' + esc(t("noEvents")) + "</div>";
+      for (const ev of list) {
+        const dnum = Math.round((startOfDay(ev.start) - listFrom) / 86400000);
+        listBodyEl.appendChild(listRow(ev, dnum <= 0 ? t("today") : t("daysLater").replace("{n}", dnum)));
+      }
+    }
+  } catch (err) {
+    listBodyEl.innerHTML = '<div class="lempty">' + esc(t("errorPrefix") + err.message) + "</div>";
+  }
+}
+
 /* 時間軸表示の範囲: 表示中の日の予定で一番早い開始の30分前 〜 一番遅い終了の30分後（時間単位に丸め） */
 function timeWindowFor(dayList) {
   let mn = Infinity, mx = -Infinity;
@@ -659,7 +763,7 @@ function renderGrid() {
       for (const day of bandDays) {
         const col = document.createElement("div");
         col.className = "timecol";
-        col.style.height = (hh * nHours) + "px";
+        col.style.height = (hh * nHours + 88) + "px";
         const bg = document.createElement("div");
         bg.className = "tcbg";
         for (let h = 0; h < nHours; h++) { const l = document.createElement("div"); l.className = "hl"; l.style.height = hh + "px"; bg.appendChild(l); }
@@ -672,6 +776,7 @@ function renderGrid() {
       for (const day of bandDays) {
         const col = document.createElement("div");
         col.className = "gcol";
+        col.style.paddingBottom = "88px";
         for (const ev of eventsOn(day, false)) col.appendChild(cardEl(ev, col));
         scroll.appendChild(col);
       }
@@ -717,7 +822,7 @@ function renderTimeline() {
   tl.appendChild(hours);
   for (const day of ds) {
     const col = document.createElement("div");
-    col.className = "tlcol"; col.style.height = HOUR_H * nHours + "px";
+    col.className = "tlcol"; col.style.height = (HOUR_H * nHours + 88) + "px";
     const bg = document.createElement("div");
     bg.className = "tlbg";
     for (let h = 0; h < nHours; h++) { const l = document.createElement("div"); l.className = "hl"; bg.appendChild(l); }
@@ -859,7 +964,7 @@ function renderDayPane() {
   for (let h = 0; h < nHours; h++) { const d = document.createElement("div"); d.className = "h"; d.textContent = (startH + h) + ":00"; hours.appendChild(d); }
   tl.appendChild(hours);
   const col = document.createElement("div");
-  col.className = "tlcol"; col.style.height = HOUR_H * nHours + "px";
+  col.className = "tlcol"; col.style.height = (HOUR_H * nHours + 88) + "px";
   const bg = document.createElement("div");
   bg.className = "tlbg";
   for (let h = 0; h < nHours; h++) { const l = document.createElement("div"); l.className = "hl"; bg.appendChild(l); }
@@ -1293,6 +1398,7 @@ async function enterApp() {
 }
 document.getElementById("signinBtn").onclick = () => signIn(false);
 function shiftPeriod(dir) {
+  if (listMode) { listFrom = addMonths(listFrom, dir); render(); return; }
   if (splitActive() && viewMode === "grid" && leftMode === "month") {
     monthCursor = new Date(monthCursor.getFullYear(), monthCursor.getMonth() + dir, 1);
   } else {
@@ -1307,9 +1413,11 @@ document.getElementById("viewBtn").onclick = (e) => { e.stopPropagation(); viewP
 document.addEventListener("click", (e) => {
   if (!viewPop.classList.contains("hidden") && !viewPop.contains(e.target)) viewPop.classList.add("hidden");
 });
-document.getElementById("viewGrid").onclick = () => { viewMode = "grid"; LS.set("viewMode", viewMode); viewPop.classList.add("hidden"); render(); };
-document.getElementById("viewTl").onclick = () => { viewMode = "timeline"; LS.set("viewMode", viewMode); viewPop.classList.add("hidden"); render(); };
-function goToday() { anchor = homeAnchor(); selectedDay = startOfDay(new Date()); monthCursor = startOfDay(new Date()); monthCursor.setDate(1); viewPop.classList.add("hidden"); refresh(); }
+document.getElementById("viewGrid").onclick = () => { listMode = null; viewMode = "grid"; LS.set("viewMode", viewMode); viewPop.classList.add("hidden"); render(); };
+document.getElementById("viewTl").onclick = () => { listMode = null; viewMode = "timeline"; LS.set("viewMode", viewMode); viewPop.classList.add("hidden"); render(); };
+document.getElementById("viewKawa").onclick = () => { listMode = "kawa"; listFrom = startOfDay(new Date()); viewPop.classList.add("hidden"); render(); };
+document.getElementById("viewTravel").onclick = () => { listMode = "travel"; listFrom = startOfDay(new Date()); viewPop.classList.add("hidden"); render(); };
+function goToday() { if (listMode) { listFrom = startOfDay(new Date()); viewPop.classList.add("hidden"); render(); return; } anchor = homeAnchor(); selectedDay = startOfDay(new Date()); monthCursor = startOfDay(new Date()); monthCursor.setDate(1); viewPop.classList.add("hidden"); refresh(); }
 document.getElementById("viewToday").onclick = goToday;
 document.getElementById("todayBtn").onclick = goToday;
 document.getElementById("leftWeek").onclick = () => { leftMode = "week"; LS.set("leftMode", leftMode); render(); };

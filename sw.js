@@ -1,6 +1,6 @@
 // HarariCal Service Worker: 画面の殻だけをキャッシュし、データは常にネットワークから取る。
 // 更新が確実に届くよう、同一オリジンの取得は HTTP キャッシュを経由しない（no-store）。
-const CACHE = "hararical-v5";
+const CACHE = "hararical-v7";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
