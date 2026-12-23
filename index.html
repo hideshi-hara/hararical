@@ -152,6 +152,8 @@
   #modal .row a { color:var(--accent); }
   .lwho.wj { color:#2e7cf6; font-weight:700; }
   .lwho.wh { color:#8b5cf6; font-weight:700; }
+  .nmj { color:#2e7cf6; font-weight:700; }
+  .nmh { color:#8b5cf6; font-weight:700; }
   .lchip.cj { color:#2e7cf6; border-color:#2e7cf6; }
   .lchip.ch { color:#8b5cf6; border-color:#8b5cf6; }
   .lchip.cj.sel { background:#2e7cf6; color:#fff; }
@@ -422,6 +424,12 @@ function fmtLead(min) {
 }
 function isoDate(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function colorNamesHtml(s) {
+  return esc(s).replace(/재휘/g, '<span class="nmj">재휘</span>').replace(/히데시/g, '<span class="nmh">히데시</span>');
+}
+function colorNamesInHtml(html) {
+  return String(html).replace(/재휘/g, '<span class="nmj">재휘</span>').replace(/히데시/g, '<span class="nmh">히데시</span>');
+}
 let WD = DOWS[lang];
 function isPastEvent(ev) {
   const now = new Date();
@@ -715,7 +723,7 @@ function listRow(ev, badgeText, whoText, whoCls) {
     (whoText ? '<span class="lwho' + (whoCls ? " " + whoCls : "") + '">' + esc(whoText) + "</span>" : "") +
     (fl ? '<a class="linfo" href="https://www.flightstats.com/v2/flight-tracker/' + fl.code + "/" + fl.num + '" target="_blank" rel="noopener">ⓘ</a>' : "") +
     "</div>" +
-    '<div class="lt">' + esc(ev.title) + "</div>";
+    '<div class="lt">' + colorNamesHtml(ev.title) + "</div>";
   row.onclick = () => openDetail(ev);
   const infoEl = row.querySelector(".linfo");
   if (infoEl) infoEl.addEventListener("click", e => e.stopPropagation());
@@ -1377,13 +1385,13 @@ function openDetail(ev, siblings, sIdx) {
     ? isoDate(ev.start) + (ev.end - ev.start > 86400000 ? " \u301c " + isoDate(addDays(ev.end, -1)) : "") + " (" + t("allDay") + ")"
     : ev.start.getFullYear() + "/" + (ev.start.getMonth() + 1) + "/" + ev.start.getDate() + " " + fmtRange(ev.start, ev.end);
   modal.innerHTML =
-    "<h2>" + esc(ev.title) + "</h2>" +
+    "<h2>" + colorNamesHtml(ev.title) + "</h2>" +
     (siblings.length > 1 ? '<div class="row"><span class="k">' + t("sameTime") + "</span>" + (sIdx + 1) + " / " + siblings.length + "</div>" : "") +
     '<div class="row"><span class="k">' + t("dateTime") + "</span>" + esc(when) + "</div>" +
     '<div class="row"><span class="k">' + t("calendar") + "</span>" + esc(ev.calendarName) + "</div>" +
     '<div class="row"><span class="k">' + t("notifyLabel") + "</span>" + esc(reminderText(ev)) + "</div>" +
-    (ev.location ? '<div class="row"><span class="k">' + t("location") + "</span>" + esc(ev.location) + "</div>" : "") +
-    (ev.notes ? '<div class="row"><span class="k">' + t("notes") + "</span>" + richNotesHtml(ev.notes) + "</div>" : "") +
+    (ev.location ? '<div class="row"><span class="k">' + t("location") + "</span>" + colorNamesHtml(ev.location) + "</div>" : "") +
+    (ev.notes ? '<div class="row"><span class="k">' + t("notes") + "</span>" + colorNamesInHtml(richNotesHtml(ev.notes)) + "</div>" : "") +
     (flightNoOf(ev) ? '<div class="btns"><button id="dFlight">' + t("flightStatus") + " (" + flightNoOf(ev).code + flightNoOf(ev).num + ")</button></div>" : "") +
     '<div class="btns">' +
     (siblings.length > 1 ? '<button id="dPrev"' + (sIdx <= 0 ? " disabled" : "") + ">" + t("prevEv") + '</button><button id="dNext"' + (sIdx >= siblings.length - 1 ? " disabled" : "") + ">" + t("nextEv") + "</button>" : "") +
