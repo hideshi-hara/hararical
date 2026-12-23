@@ -21,9 +21,12 @@
   header button { flex:0 0 auto; }
   #listView { flex:1; min-width:0; overflow-y:auto; background:var(--panel); }
   #app.listmode #mainPane, #app.listmode #dayPane { display:none !important; }
-  .lrow { display:flex; gap:10px; align-items:baseline; padding:11px 14px; border-bottom:1px solid var(--line); cursor:pointer; }
+  .lrow { padding:10px 14px; border-bottom:1px solid var(--line); cursor:pointer; }
+  .lrow1 { display:flex; gap:10px; align-items:center; }
   .lrow .ld { color:var(--sub); font-size:12.5px; white-space:nowrap; }
-  .lrow .lt { font-size:14.5px; font-weight:600; }
+  .lrow .lt { font-size:14.5px; font-weight:600; margin-top:3px; line-height:1.35; }
+  .linfo { margin-left:auto; flex:0 0 auto; color:var(--accent); font-size:20px; text-decoration:none; padding:2px 6px; line-height:1; }
+  .lflabel { font-size:12.5px; color:var(--sub); align-self:center; white-space:nowrap; }
   .lbadge { flex:0 0 auto; background:var(--accent); color:var(--onaccent); border-radius:9px; padding:2px 8px; font-size:12px; font-weight:700; white-space:nowrap; }
   .lempty { padding:22px 16px; color:var(--sub); font-size:14px; }
   .lfilter { display:flex; gap:8px; padding:10px 14px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--panel); z-index:2; }
@@ -124,13 +127,16 @@
   #nowline::before { content:""; position:absolute; left:-4px; top:-3px; width:8px; height:8px; border-radius:50%; background:#e03131; }
   .cdot { display:inline-block; width:12px; height:12px; border-radius:3px; flex:0 0 auto; }
   /* ===== 月表示（分割時の左ペイン） ===== */
-  #monthView { flex:1; overflow-y:auto; padding:6px; }
-  .mHead { display:flex; align-items:center; gap:8px; padding:2px 2px 8px; }
-  .mHead .mt { font-weight:700; font-size:16px; margin-right:auto; }
-  .mHead button { border:1px solid var(--line); background:var(--panel); color:var(--text); border-radius:8px; padding:4px 12px; font-size:14px; }
-  .mGrid { display:grid; grid-template-columns: repeat(7, 1fr); gap:3px; }
+  #monthView { flex:1; position:relative; overflow:hidden; }
+  .mScroll { overflow:auto; height:100%; padding:6px; box-sizing:border-box; touch-action: pan-x pan-y; -webkit-overflow-scrolling:touch; }
+  .mZoom { min-width:100%; min-height:100%; }
+  .mGrid { display:grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto repeat(6, 1fr); gap:3px; height:100%; }
   .mGrid .mwd { text-align:center; font-size:11px; color:var(--sub); padding:2px 0; }
-  .mcell { background:var(--card); border:1px solid var(--line); border-radius:8px; min-height:64px; padding:4px; cursor:pointer; }
+  .mcell { background:var(--card); border:1px solid var(--line); border-radius:8px; min-height:0; min-width:0; overflow:hidden; padding:4px; cursor:pointer; }
+  .mZoomCtl { position:absolute; left:10px; bottom:calc(12px + env(safe-area-inset-bottom)); z-index:6; display:flex; align-items:center; gap:6px; background:var(--panel); border:1px solid var(--line); border-radius:20px; padding:3px 8px; box-shadow:0 2px 8px rgba(0,0,0,.18); }
+  .mZoomCtl button { border:none; background:transparent; color:var(--accent); font-size:19px; font-weight:700; width:34px; height:34px; cursor:pointer; }
+  .mZoomCtl span { font-size:12px; color:var(--sub); min-width:38px; text-align:center; }
+  .mcell .mtitle.more { color:var(--sub); border-left:none; padding-left:0; }
   .mcell .md { font-size:13px; font-weight:600; }
   .mcell.other .md { color:var(--sub); }
   .mcell.today .md { background:#111; color:#fff; border-radius:50%; width:24px; height:24px; line-height:24px; text-align:center; display:inline-block; font-weight:800; }
@@ -302,6 +308,9 @@ Object.assign(STR.ko, { filterAll: "전체" });
 Object.assign(STR.ja, { flightStatus: "フライト状況" });
 Object.assign(STR.en, { flightStatus: "Flight status" });
 Object.assign(STR.ko, { flightStatus: "항공편 현황" });
+Object.assign(STR.ja, { riderLabel: "乗る人" });
+Object.assign(STR.en, { riderLabel: "Rider" });
+Object.assign(STR.ko, { riderLabel: "탑승자" });
 Object.assign(STR.ja, { monthView: "月表示", holidayCalLabel: "祝日に使うカレンダー" });
 Object.assign(STR.en, { monthView: "Month", holidayCalLabel: "Holiday calendar" });
 Object.assign(STR.ko, { monthView: "월간", holidayCalLabel: "공휴일 캘린더" });
@@ -622,6 +631,12 @@ function isTravelEvent(ev) {
   const text = (ev.title || "") + " " + (ev.location || "") + " " + (ev.notes || "");
   return TRAVEL_KW.some(k => text.includes(k)) || TRAVEL_RE.test(text.toUpperCase());
 }
+/* 空港への移動など、乗り物そのものではない予定は除外する */
+const TRAVEL_EXCLUDE = ["移動", "送迎", "リムジン", "空港バス", "シャトル", "タクシーで", "電車で", "バスで移動", "transfer", "shuttle"];
+function isTransferEvent(ev) {
+  const text = ((ev.title || "") + " " + (ev.location || "")).toLowerCase();
+  return TRAVEL_EXCLUDE.some(k => text.includes(k.toLowerCase()));
+}
 /* 便名の抽出（航空会社コード＋数字、または航空会社名＋数字＋便） */
 const AIRLINE_CODES = ["NH", "JL", "KE", "OZ", "TW", "7C", "ZE", "BX", "RS", "MM", "GK", "BC", "7G", "6J", "HD", "IJ", "CX", "SQ", "TG", "MH", "VN", "CI", "BR", "DL", "UA", "AA", "LH", "AF", "BA", "KL", "QF", "NZ"];
 const AIRLINE_NAMES = [["全日空", "NH"], ["日本航空", "JL"], ["大韓航空", "KE"], ["アシアナ", "OZ"], ["ピーチ", "MM"], ["スカイマーク", "BC"], ["スターフライヤー", "7G"], ["ソラシド", "6J"], ["エア・ドゥ", "HD"], ["ジェットスター", "GK"], ["チェジュ航空", "7C"], ["ティーウェイ", "TW"], ["エアロK", "RF"], ["ANA", "NH"], ["JAL", "JL"]];
@@ -651,12 +666,51 @@ function listRow(ev, badgeText, whoText) {
   const when = ev.allDay
     ? fmtDayHead(ev.start) + (ev.end - ev.start > 86400000 ? " 〜 " + fmtDayHead(addDays(ev.end, -1)) : "")
     : fmtDayHead(ev.start) + " " + fmtRange(ev.start, ev.end);
-  row.innerHTML = (badgeText ? '<span class="lbadge">' + esc(badgeText) + "</span>" : "") +
+  const fl = flightNoOf(ev);
+  row.innerHTML = '<div class="lrow1">' +
+    (badgeText ? '<span class="lbadge">' + esc(badgeText) + "</span>" : "") +
     '<span class="ld">' + esc(when) + "</span>" +
     (whoText ? '<span class="lwho">' + esc(whoText) + "</span>" : "") +
-    '<span class="lt">' + esc(ev.title) + "</span>";
+    (fl ? '<a class="linfo" href="https://www.flightstats.com/v2/flight-tracker/' + fl.code + "/" + fl.num + '" target="_blank" rel="noopener">ⓘ</a>' : "") +
+    "</div>" +
+    '<div class="lt">' + esc(ev.title) + "</div>";
   row.onclick = () => openDetail(ev);
+  const infoEl = row.querySelector(".linfo");
+  if (infoEl) infoEl.addEventListener("click", e => e.stopPropagation());
   return row;
+}
+let travelCache = [];
+function renderTravelRows() {
+  listBodyEl.innerHTML = "";
+  const bar = document.createElement("div");
+  bar.className = "lfilter";
+  const lab = document.createElement("span");
+  lab.className = "lflabel";
+  lab.textContent = t("riderLabel");
+  bar.appendChild(lab);
+  const mkChip = (val, label) => {
+    const b = document.createElement("button");
+    b.className = "lchip" + (travelFilter === val ? " sel" : "");
+    b.textContent = label;
+    b.onclick = () => { travelFilter = val; LS.set("travelFilter", val); renderTravelRows(); };
+    return b;
+  };
+  bar.appendChild(mkChip("all", t("filterAll")));
+  bar.appendChild(mkChip("jaehwi", "재휘"));
+  bar.appendChild(mkChip("hideshi", "히데시"));
+  listBodyEl.appendChild(bar);
+  const shown = travelCache.filter(ev => travelFilter === "all" || riderOf(ev) === "both" || riderOf(ev) === travelFilter);
+  if (!shown.length) {
+    const e = document.createElement("div");
+    e.className = "lempty";
+    e.textContent = t("noEvents");
+    listBodyEl.appendChild(e);
+  }
+  for (const ev of shown) {
+    const dnum = Math.round((startOfDay(ev.start) - listFrom) / 86400000);
+    const r = riderOf(ev);
+    listBodyEl.appendChild(listRow(ev, dnum <= 0 ? t("today") : t("daysLater").replace("{n}", dnum), r === "both" ? null : (r === "jaehwi" ? "재휘" : "히데시")));
+  }
 }
 async function renderList() {
   listBodyEl.innerHTML = '<div class="lempty">' + esc(t("loading")) + "</div>";
@@ -673,13 +727,8 @@ async function renderList() {
     } else if (listMode === "travel") {
       const to = addMonths(listFrom, 12);
       const all = await fetchRange(calendars, listFrom, to);
-      const list = all.filter(ev => ev.end > listFrom && isTravelEvent(ev));
-      listBodyEl.innerHTML = "";
-      if (!list.length) listBodyEl.innerHTML = '<div class="lempty">' + esc(t("noEvents")) + "</div>";
-      for (const ev of list) {
-        const dnum = Math.round((startOfDay(ev.start) - listFrom) / 86400000);
-        listBodyEl.appendChild(listRow(ev, dnum <= 0 ? t("today") : t("daysLater").replace("{n}", dnum)));
-      }
+      travelCache = all.filter(ev => ev.end > listFrom && isTravelEvent(ev) && !isTransferEvent(ev));
+      renderTravelRows();
     }
   } catch (err) {
     listBodyEl.innerHTML = '<div class="lempty">' + esc(t("errorPrefix") + err.message) + "</div>";
@@ -1033,27 +1082,72 @@ function blockEl(placed, day, pxH, winStartMin) {
 }
 
 /* ================= 月表示（分割時の左ペイン） ================= */
+let monthZoom = parseFloat(LS.get("monthZoom", "1")) || 1;
+function setMonthZoom(z, live) {
+  monthZoom = Math.min(3.5, Math.max(1, z));
+  applyMonthZoom();
+  if (!live) LS.set("monthZoom", String(monthZoom));
+}
+function applyMonthZoom() {
+  const z = monthEl.querySelector(".mZoom");
+  if (!z) return;
+  z.style.width = (monthZoom * 100) + "%";
+  z.style.height = (monthZoom * 100) + "%";
+  const pct = monthEl.querySelector("#mzPct");
+  if (pct) pct.textContent = Math.round(monthZoom * 100) + "%";
+}
 function renderMonth() {
   cumMap = cumulativeLabels();
   const y = monthCursor.getFullYear(), m = monthCursor.getMonth();
   document.getElementById("rangeTitle").textContent = fmtYM(monthCursor);
   const gs = monthGridStart();
   const todayIso = isoDate(new Date());
-  let html = '<div class="mHead"><span class="mt">' + fmtYM(monthCursor) + '</span><button id="mPrev">‹</button><button id="mNext">›</button></div><div class="mGrid">';
+  let html = '<div class="mScroll"><div class="mZoom"><div class="mGrid">';
   for (let i = 0; i < 7; i++) html += '<div class="mwd">' + WD[(displayWeekStart + i) % 7] + "</div>";
   for (let i = 0; i < 42; i++) {
     const day = addDays(gs, i);
-    const dayEvs = events.filter(ev => ev.start < addDays(day, 1) && ev.end > day);
-    const colors = [...new Set(dayEvs.map(e => e.color))].slice(0, 3);
-    const first = dayEvs[0];
+    const dayEvs = events.filter(ev => ev.start < addDays(day, 1) && ev.end > day).sort((a, b) => a.start - b.start);
+    let lines = "";
+    dayEvs.slice(0, 4).forEach(ev => {
+      const label = ev.allDay ? ev.title : fmtTime(ev.start) + " " + ev.title;
+      lines += '<div class="mtitle" style="border-left:3px solid ' + esc(ev.color) + ';padding-left:3px">' + esc(label) + "</div>";
+    });
+    if (dayEvs.length > 4) lines += '<div class="mtitle more">' + esc(t("otherCount").replace("{n}", dayEvs.length - 4)) + "</div>";
     html += '<div class="mcell' + (day.getMonth() !== m ? " other" : "") + (isoDate(day) === todayIso ? " today" : "") + (holidayDates.has(isoDate(day)) ? " holiday" : "") + (isoDate(day) === isoDate(selectedDay) ? " selected" : "") + '" data-date="' + isoDate(day) + '">' +
-      '<div class="md">' + day.getDate() + '</div><div class="dots">' + colors.map(c => '<span class="dot" style="background:' + esc(c) + '"></span>').join("") + "</div>" +
-      (first ? '<div class="mtitle">' + esc(first.title) + "</div>" : "") + "</div>";
+      '<div class="md">' + day.getDate() + "</div>" + lines + "</div>";
   }
-  html += "</div>";
+  html += "</div></div></div>" +
+    '<div class="mZoomCtl"><button id="mzOut">−</button><span id="mzPct"></span><button id="mzIn">＋</button></div>';
   monthEl.innerHTML = html;
-  document.getElementById("mPrev").onclick = () => { monthCursor = new Date(y, m - 1, 1); refresh(); };
-  document.getElementById("mNext").onclick = () => { monthCursor = new Date(y, m + 1, 1); refresh(); };
+  applyMonthZoom();
+  document.getElementById("mzIn").onclick = () => setMonthZoom(monthZoom * 1.25);
+  document.getElementById("mzOut").onclick = () => setMonthZoom(monthZoom / 1.25);
+  const sc = monthEl.querySelector(".mScroll");
+  const ptrs = new Map();
+  let pinchD = 0;
+  sc.addEventListener("pointerdown", e => {
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size === 2) {
+      const p = [...ptrs.values()];
+      pinchD = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+      sc.style.touchAction = "none";
+    }
+  });
+  sc.addEventListener("pointermove", e => {
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size === 2 && pinchD > 0) {
+      const p = [...ptrs.values()];
+      const d = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+      if (d > 0) { setMonthZoom(monthZoom * d / pinchD, true); pinchD = d; }
+    }
+  });
+  const endPtr = e => {
+    ptrs.delete(e.pointerId);
+    if (ptrs.size < 2) { pinchD = 0; sc.style.touchAction = ""; LS.set("monthZoom", String(monthZoom)); }
+  };
+  sc.addEventListener("pointerup", endPtr);
+  sc.addEventListener("pointercancel", endPtr);
   monthEl.querySelectorAll(".mcell").forEach(c => { c.onclick = () => {
     const d = new Date(c.dataset.date + "T00:00:00");
     if (!splitActive() && viewMode === "month") { anchor = d; selectedDay = d; viewMode = "grid"; LS.set("viewMode", viewMode); render(); }
