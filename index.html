@@ -14,7 +14,7 @@
   html[data-theme="dark"] { --accent:#8fa3e8; --onaccent:#14172a; --line:#3a4166; --sub:#9aa1bd; --bg:#191d2b; --panel:#232842; --card:#242938; --text:#e8eaf2; --navbg:#2b3350; --navfg:#aebcf0; --setbg:#2b3350; --setfg:#c6cdea; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin:0; padding:0; height:100%; overflow:hidden; font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; color:var(--text); background:var(--bg); }
-  #app { display:flex; flex-direction:column; height:100dvh; }
+  #app { display:flex; flex-direction:column; position:fixed; inset:0; }
   button { font: inherit; cursor: pointer; }
   header { position: sticky; top:0; z-index: 30; background:var(--panel); border-bottom:1px solid var(--line); padding: 7px 8px; display:flex; align-items:center; gap:5px; flex-wrap:nowrap; }
   header .title { font-weight:700; font-size:16px; margin-right:auto; white-space:nowrap; }
@@ -35,7 +35,7 @@
   .hidden { display:none !important; }
   #toast { position: fixed; left:50%; transform: translateX(-50%); bottom: 22px; background:#111; color:#fff; padding:10px 16px; border-radius:10px; font-size:14px; z-index: 99; max-width: 88vw; }
   /* ===== レイアウト（ペイン） ===== */
-  #panes { display:flex; flex:1; min-height:0; }
+  #panes { display:flex; flex:1; min-height:0; padding-bottom: env(safe-area-inset-bottom); }
   #mainPane { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; }
   #dayPane { display:none; }
   #app.split #dayPane { display:flex; flex-direction:column; width:42%; min-width:280px; border-left:2px solid var(--line); background:var(--bg); }
@@ -69,7 +69,7 @@
   .card .tm { font-size:11px; font-weight:700; font-variant-numeric: tabular-nums; }
   .card .tt { font-size:12px; line-height:1.35; word-break: break-word; }
   .card .cum { font-size:11px; font-weight:700; color:#1e8e3e; font-variant-numeric: tabular-nums; }
-  .past { filter: saturate(.15); opacity:.45; }
+  .past { filter: saturate(.25); opacity:.62; }
   .dragging { opacity:.55; z-index: 50; position: relative; box-shadow: 0 6px 18px rgba(0,0,0,.25); touch-action: none !important; }
   /* 全日バンド（帯表示） */
   .adband { overflow-y:auto; border-bottom:1px solid var(--line); flex:0 0 auto; }
@@ -142,17 +142,17 @@
 
 <div id="loading" style="max-width:420px; margin:22vh auto 0; text-align:center; color:var(--sub); font-size:15px;">
   <img src="icon-512.png" alt="" style="width:72px; height:72px; border-radius:18px;"><br><br>
-  読み込み中…
+  <span id="loadingText">読み込み中…</span>
   <p id="loadMsg" style="color:#c92a2a; font-size:13px;"></p>
 </div>
 
 <div id="signin" class="hidden">
   <img src="icon-512.png" alt="HarariCal">
   <h1 style="font-size:22px;">HarariCal</h1>
-  <p style="color:var(--sub); font-size:14px;">Google カレンダーと同期するカレンダーです。<br>サインインして始めてください。</p>
+  <p id="signinNote1" style="color:var(--sub); font-size:14px;">Google カレンダーと同期するカレンダーです。<br>サインインして始めてください。</p>
   <button id="signinBtn">Google でサインイン</button>
   <p id="signinMsg" style="color:#c92a2a; font-size:13px;"></p>
-  <p style="color:var(--sub); font-size:12px;">ボタンを押すと Google の画面に切り替わります。アカウントを選ぶと、このページに戻ります。</p>
+  <p id="signinNote2" style="color:var(--sub); font-size:12px;">ボタンを押すと Google の画面に切り替わります。アカウントを選ぶと、このページに戻ります。</p>
 </div>
 
 <div id="app" class="hidden">
@@ -169,7 +169,7 @@
     <div class="vrow" id="viewTl">タイムライン</div>
     <div class="vrow" id="viewToday">今日へ</div>
     <div class="vsep"></div>
-    <div class="vlab">表示日数</div>
+    <div class="vlab" id="popDaysLabel">表示日数</div>
     <select id="daysSel" aria-label="表示日数"></select>
   </div>
   <div id="panes">
@@ -203,7 +203,7 @@
 window.addEventListener("error", (e) => {
   const lm = document.getElementById("loadMsg");
   if (lm && !document.getElementById("loading").classList.contains("hidden")) {
-    lm.textContent = "読み込み中にエラーが発生しました: " + (e.message || "不明なエラー");
+    lm.textContent = t("loadError") + (e.message || t("unknownError"));
   }
 });
 /* ================= 設定（セットアップ時に書き換える） ================= */
@@ -257,6 +257,49 @@ if (!LS.get("fontV2", false)) {                    // 旧段階から一段階�
 }
 const FONT_OPTIONS = [ { v: 1, label: "小" }, { v: 1.12, label: "標準" }, { v: 1.25, label: "大" }, { v: 1.4, label: "特大" } ];
 
+/* ================= 言語（日本語 / English / 한국어） ================= */
+let lang = LS.get("lang", "ja");
+const STR = {
+  ja: { signinBtn: "Google でサインイン", signinNote1: "Google カレンダーと同期するカレンダーです。<br>サインインして始めてください。", signinNote2: "ボタンを押すと Google の画面に切り替わります。アカウントを選ぶと、このページに戻ります。", loading: "読み込み中…", loadError: "読み込み中にエラーが発生しました: ", unknownError: "不明なエラー", view: "表示", today: "今日", goToday: "今日へ", daysLabel: "表示日数", daysSuffix: "日", grid: "グリッド", timeline: "タイムライン", week: "週", month: "月", allDay: "終日", otherCount: "他{n}件", refreshDone: "更新しました", saved: "保存しました", deleted: "削除しました", created: "作成しました", added: "追加しました", mailFail: "メール通知を送れませんでした", errorPrefix: "エラー: ", deleteConfirm: "この予定を削除しますか？", untitled: "（無題）", dateTime: "日時", calendar: "カレンダー", notifyLabel: "通知", location: "場所", notes: "メモ", edit: "編集", close: "閉じる", sameTime: "同じ時間帯の予定", prevEv: "‹ 前の予定", nextEv: "次の予定 ›", editEvent: "予定を編集", titleLabel: "タイトル", start: "開始", end: "終了", save: "保存", del: "削除", cancel: "キャンセル", newEventTitle: "新規予定", create: "作成", remSuffix: "（Google カレンダーにも保存されます）", remDefault: "カレンダーの既定", remNone: "なし", remAtStart: "開始時刻", minBefore: "{n}分前", hourBefore: "{n}時間前", dayBefore: "{n}日前", settings: "設定", display: "表示", langLabel: "言語", themeLabel: "背景テーマ", themeA: "A クール（淡い青）", themeB: "B ウォーム（クリーム）", themeC: "C ダーク", fontSize: "文字の大きさ", fontS: "小", fontStd: "標準", fontL: "大", fontXL: "特大", gridStyleLabel: "グリッドの並べ方", gridPack: "上に詰める", gridTime: "時間軸に合わせる", linesPerHourLabel: "1時間あたりの行数（時間軸のとき）", allDayRowsLabel: "全日予定の表示行数", weekStartDisplay: "週の始まり（7日以上の表示）", outerDaysLabel: "外側ディスプレイ（狭い画面）の表示日数", innerDaysLabel: "内側ディスプレイ（広い画面）の表示日数", adScrollLabel: "全日予定の文字を自動スクロール", mqSpeedLabel: "全日予定のスクロール速度", speedSlow: "遅い", speedNorm: "普通", speedFast: "速い", notifySection: "通知", notifyNote: "予定ごとの通知は、予定の編集・作成画面で設定すると Google カレンダーに保存され、Google からも通知されます。ここでの通知は、このアプリ内とメール向けの追加の通知です。", addRule: "ルールを追加", push: "プッシュ通知", email: "メール", emailAddrPh: "メールアドレス", cumSection: "累積表示", keyword: "キーワード（タイトルに含む文字）", goalHours: "目標時間（週あたり）", weekStartRule: "週の始まり", calendarsSection: "カレンダー", addByIdLabel: "カレンダーIDで追加", add: "追加", createCalLabel: "新しいカレンダーを作成", namePh: "名前", account: "アカウント", logout: "ログアウト", startsAt: "開始: ", notifyNote2: "通知は、このアプリを開いている間（と開いた直後）に、表示範囲の予定について届きます。プッシュ通知は iPhone ではホーム画面に追加したアプリで使えます。メールは、サインイン中の Google アカウントから、指定した宛先へ送ります。", calAdded: "カレンダーを追加しました", calCreated: "カレンダーを作成しました", settingsSaved: "設定を保存しました", sendToPh: "送信先メールアドレス" },
+  en: { signinBtn: "Sign in with Google", signinNote1: "A calendar that syncs with Google Calendar.<br>Sign in to get started.", signinNote2: "Tapping the button switches to a Google screen. After you choose an account, you'll return to this page.", loading: "Loading…", loadError: "Error while loading: ", unknownError: "Unknown error", view: "View", today: "Today", goToday: "Go to today", daysLabel: "Days to show", daysSuffix: "", grid: "Grid", timeline: "Timeline", week: "Week", month: "Month", allDay: "All day", otherCount: "{n} more", refreshDone: "Refreshed", saved: "Saved", deleted: "Deleted", created: "Created", added: "Added", mailFail: "Couldn't send the email notification", errorPrefix: "Error: ", deleteConfirm: "Delete this event?", untitled: "(Untitled)", dateTime: "Date & time", calendar: "Calendar", notifyLabel: "Notification", location: "Location", notes: "Notes", edit: "Edit", close: "Close", sameTime: "Events at the same time", prevEv: "‹ Previous", nextEv: "Next ›", editEvent: "Edit event", titleLabel: "Title", start: "Start", end: "End", save: "Save", del: "Delete", cancel: "Cancel", newEventTitle: "New event", create: "Create", remSuffix: " (also saved to Google Calendar)", remDefault: "Calendar default", remNone: "None", remAtStart: "At start time", minBefore: "{n} min before", hourBefore: "{n} hr before", dayBefore: "{n} day before", settings: "Settings", display: "Display", langLabel: "Language", themeLabel: "Background theme", themeA: "A Cool (pale blue)", themeB: "B Warm (cream)", themeC: "C Dark", fontSize: "Text size", fontS: "Small", fontStd: "Standard", fontL: "Large", fontXL: "Extra large", gridStyleLabel: "Grid layout", gridPack: "Packed at top", gridTime: "Time axis", linesPerHourLabel: "Lines per hour (time axis)", allDayRowsLabel: "All-day rows to show", weekStartDisplay: "Week starts on (7+ days view)", outerDaysLabel: "Days on the outer display (narrow)", innerDaysLabel: "Days on the inner display (wide)", adScrollLabel: "Auto-scroll all-day text", mqSpeedLabel: "All-day scroll speed", speedSlow: "Slow", speedNorm: "Normal", speedFast: "Fast", notifySection: "Notifications", notifyNote: "Per-event notifications set in the event editor are saved to Google Calendar, and Google will notify you too. The rules here add in-app and email notifications on top.", addRule: "Add rule", push: "Push notification", email: "Email", emailAddrPh: "Email address", cumSection: "Cumulative totals", keyword: "Keyword (text in the title)", goalHours: "Goal hours (per week)", weekStartRule: "Week starts", calendarsSection: "Calendars", addByIdLabel: "Add by calendar ID", add: "Add", createCalLabel: "Create a new calendar", namePh: "Name", account: "Account", logout: "Sign out", startsAt: "Starts: ", notifyNote2: "Notifications arrive while this app is open (or just after opening), for events in the displayed range. Push notifications on iPhone work when the app is added to the Home Screen. Email is sent from the signed-in Google account to the address you specify.", calAdded: "Calendar added", calCreated: "Calendar created", settingsSaved: "Settings saved", sendToPh: "Destination email address" },
+  ko: { signinBtn: "Google로 로그인", signinNote1: "Google 캘린더와 동기화되는 캘린더입니다.<br>로그인하여 시작하세요.", signinNote2: "버튼을 누르면 Google 화면으로 전환됩니다. 계정을 선택하면 이 페이지로 돌아옵니다.", loading: "불러오는 중…", loadError: "불러오는 중 오류가 발생했습니다: ", unknownError: "알 수 없는 오류", view: "보기", today: "오늘", goToday: "오늘로 이동", daysLabel: "표시 일수", daysSuffix: "일", grid: "격자", timeline: "타임라인", week: "주", month: "월", allDay: "종일", otherCount: "외 {n}개", refreshDone: "새로고침했습니다", saved: "저장했습니다", deleted: "삭제했습니다", created: "만들었습니다", added: "추가했습니다", mailFail: "이메일 알림을 보내지 못했습니다", errorPrefix: "오류: ", deleteConfirm: "이 일정을 삭제할까요?", untitled: "(제목 없음)", dateTime: "일시", calendar: "캘린더", notifyLabel: "알림", location: "장소", notes: "메모", edit: "편집", close: "닫기", sameTime: "같은 시간대의 일정", prevEv: "‹ 이전 일정", nextEv: "다음 일정 ›", editEvent: "일정 편집", titleLabel: "제목", start: "시작", end: "종료", save: "저장", del: "삭제", cancel: "취소", newEventTitle: "새 일정", create: "만들기", remSuffix: "(Google 캘린더에도 저장됩니다)", remDefault: "캘린더 기본값", remNone: "없음", remAtStart: "시작 시간", minBefore: "{n}분 전", hourBefore: "{n}시간 전", dayBefore: "{n}일 전", settings: "설정", display: "표시", langLabel: "언어", themeLabel: "배경 테마", themeA: "A 쿨 (연한 파랑)", themeB: "B 웜 (크림)", themeC: "C 다크", fontSize: "글자 크기", fontS: "작게", fontStd: "보통", fontL: "크게", fontXL: "아주 크게", gridStyleLabel: "격자 배열", gridPack: "위에 채우기", gridTime: "시간축에 맞추기", linesPerHourLabel: "시간당 줄 수 (시간축일 때)", allDayRowsLabel: "종일 일정 표시 줄 수", weekStartDisplay: "주 시작 (7일 이상 표시)", outerDaysLabel: "바깥 화면(좁은 화면) 표시 일수", innerDaysLabel: "안쪽 화면(넓은 화면) 표시 일수", adScrollLabel: "종일 일정 글자 자동 스크롤", mqSpeedLabel: "종일 일정 스크롤 속도", speedSlow: "느리게", speedNorm: "보통", speedFast: "빠르게", notifySection: "알림", notifyNote: "일정별 알림은 일정 편집·작성 화면에서 설정하면 Google 캘린더에 저장되어 Google에서도 알림이 옵니다. 여기의 규칙은 이 앱 안과 이메일용 추가 알림입니다.", addRule: "규칙 추가", push: "푸시 알림", email: "이메일", emailAddrPh: "이메일 주소", cumSection: "누적 표시", keyword: "키워드 (제목에 포함된 문자)", goalHours: "목표 시간 (주)", weekStartRule: "주 시작", calendarsSection: "캘린더", addByIdLabel: "캘린더 ID로 추가", add: "추가", createCalLabel: "새 캘린더 만들기", namePh: "이름", account: "계정", logout: "로그아웃", startsAt: "시작: ", notifyNote2: "알림은 이 앱이 열려 있는 동안(과 연 직후)에 표시 범위의 일정에 대해 도착합니다. iPhone의 푸시 알림은 홈 화면에 추가한 앱에서 사용할 수 있습니다. 이메일은 로그인 중인 Google 계정에서 지정한 주소로 보냅니다.", calAdded: "캘린더를 추가했습니다", calCreated: "캘린더를 만들었습니다", settingsSaved: "설정을 저장했습니다", sendToPh: "받는 이메일 주소" }
+};
+Object.assign(STR.ja, { themeLabel: "色使い", themeA: "A クール（淡い背景）", themeB: "B ウォーム（クリーム背景）", gridStyleLabel: "グリッドの時間予定", gridPack: "上に詰めて表示", linesPerHourLabel: "時間軸スタイルで1時間あたりの行数", weekStartDisplay: "表示の週の始まり（7日以上の表示で使用）", addRule: "通知を追加", keyword: "キーワード", goalHours: "週の目標時間", addByIdLabel: "カレンダーIDで追加（共有・公開カレンダー）", rowSuffix: "行", weekStartDowLabel: "週の開始曜日（0=日〜6=土）", weekStartHourLabel: "週の開始時刻（時）", useCumLabel: "累積表示を使う", visNote: "表示のオン・オフは即反映", calIdPh: "カレンダーID", addByIdBtn: "IDで追加", calNamePh: "カレンダー名", primarySuffix: "（メイン）", savedNote: "設定はこの端末のブラウザ内に保存されます。" });
+Object.assign(STR.en, { themeLabel: "Theme", gridStyleLabel: "Timed events in grid", linesPerHourLabel: "Lines per hour (time-axis style)", weekStartDisplay: "Week starts on (used for 7+ days)", addRule: "Add notification", keyword: "Keyword", goalHours: "Weekly goal hours", addByIdLabel: "Add by calendar ID (shared/public)", rowSuffix: "", weekStartDowLabel: "Week start day (0=Sun–6=Sat)", weekStartHourLabel: "Week start hour", useCumLabel: "Use cumulative totals", visNote: "Visibility changes apply immediately", calIdPh: "Calendar ID", addByIdBtn: "Add by ID", calNamePh: "Calendar name", primarySuffix: " (Primary)", savedNote: "Settings are stored in this device's browser." });
+Object.assign(STR.ko, { themeLabel: "색상 테마", gridStyleLabel: "격자의 시간 일정", gridPack: "위에 채워서 표시", linesPerHourLabel: "시간축 스타일에서 시간당 줄 수", weekStartDisplay: "표시의 주 시작 (7일 이상 표시에서 사용)", addRule: "알림 추가", keyword: "키워드", goalHours: "주 목표 시간", addByIdLabel: "캘린더 ID로 추가 (공유·공개)", rowSuffix: "줄", weekStartDowLabel: "주 시작 요일 (0=일~6=토)", weekStartHourLabel: "주 시작 시각 (시)", useCumLabel: "누적 표시 사용", visNote: "표시 켜기/끄기는 바로 반영됩니다", calIdPh: "캘린더 ID", addByIdBtn: "ID로 추가", calNamePh: "캘린더 이름", primarySuffix: " (기본)", savedNote: "설정은 이 기기의 브라우저에 저장됩니다." });
+Object.assign(STR.ja, { gsiFail: "Google サインインの読み込みに失敗しました。通信環境を確認して、このページを再読み込みしてください。", signinFail: "サインインできませんでした: ", sessionExpired: "サインインの有効期限が切れました", sessionExpiredLong: "サインインの有効期限が切れました。もう一度サインインしてください", apiError: "API エラー ", readOnly: "このカレンダーは読み取り専用です", moved: "移動しました", addFail: "追加できませんでした: ", createFail: "作成できませんでした: ", gmailError: "Gmail API エラー ", startsIn: "（{n}分後に開始）", startingSoon: "（まもなく開始）" });
+Object.assign(STR.en, { gsiFail: "Failed to load Google Sign-In. Check your connection and reload this page.", signinFail: "Couldn't sign in: ", sessionExpired: "Your sign-in has expired", sessionExpiredLong: "Your sign-in has expired. Please sign in again", apiError: "API error ", readOnly: "This calendar is read-only", moved: "Moved", addFail: "Couldn't add: ", createFail: "Couldn't create: ", gmailError: "Gmail API error ", startsIn: " (starts in {n} min)", startingSoon: " (starting soon)" });
+Object.assign(STR.ko, { gsiFail: "Google 로그인을 불러오지 못했습니다. 연결을 확인하고 이 페이지를 새로고침하세요.", signinFail: "로그인할 수 없었습니다: ", sessionExpired: "로그인이 만료되었습니다", sessionExpiredLong: "로그인이 만료되었습니다. 다시 로그인하세요", apiError: "API 오류 ", readOnly: "이 캘린더는 읽기 전용입니다", moved: "이동했습니다", addFail: "추가할 수 없었습니다: ", createFail: "만들 수 없었습니다: ", gmailError: "Gmail API 오류 ", startsIn: " ({n}분 후 시작)", startingSoon: " (곧 시작)" });
+Object.assign(STR.ja, { noRules: "通知は未設定です。「＋ 通知を追加」から追加できます。", delRule: "この通知を削除", signinNeeded: "サインインが必要です" });
+Object.assign(STR.en, { noRules: "No notifications set. Add one with \"+ Add notification\".", delRule: "Delete this notification", signinNeeded: "Sign-in required" });
+Object.assign(STR.ko, { noRules: "알림이 설정되어 있지 않습니다. 「＋ 알림 추가」에서 추가할 수 있습니다.", delRule: "이 알림 삭제", signinNeeded: "로그인이 필요합니다" });
+function t(k) { return (STR[lang] && STR[lang][k]) !== undefined ? STR[lang][k] : STR.ja[k] || k; }
+const DOWS = { ja: ["日", "月", "火", "水", "木", "金", "土"], en: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], ko: ["일", "월", "화", "수", "목", "금", "토"] };
+const DOW_LONG = { ja: ["日曜", "月曜", "火曜", "水曜", "木曜", "金曜", "土曜"], en: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], ko: ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"] };
+const MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+function fmtYM(d) { if (lang === "en") return MONTHS_EN[d.getMonth()] + " " + d.getFullYear(); if (lang === "ko") return d.getFullYear() + "년 " + (d.getMonth() + 1) + "월"; return d.getFullYear() + "年" + (d.getMonth() + 1) + "月"; }
+function fmtDayHead(day) { if (lang === "en") return MONTHS_EN[day.getMonth()] + " " + day.getDate() + " (" + DOWS[lang][day.getDay()] + ")"; if (lang === "ko") return (day.getMonth() + 1) + "월 " + day.getDate() + "일 (" + DOWS[lang][day.getDay()] + ")"; return (day.getMonth() + 1) + "月" + day.getDate() + "日（" + DOWS[lang][day.getDay()] + "）"; }
+function fmtHourLabel(h) { if (lang === "en") return (((h + 11) % 12) + 1) + (h < 12 ? " AM" : " PM"); return h + (lang === "ko" ? "시" : "時"); }
+function applyStaticTexts() {
+  WD = DOWS[lang];
+  document.documentElement.lang = lang === "en" ? "en" : lang === "ko" ? "ko" : "ja";
+  const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+  set("loadingText", t("loading"));
+  set("signinBtn", t("signinBtn"));
+  const n1 = document.getElementById("signinNote1"); if (n1) n1.innerHTML = t("signinNote1");
+  set("signinNote2", t("signinNote2"));
+  set("viewBtn", t("view"));
+  set("todayBtn", t("today"));
+  set("viewGrid", t("grid"));
+  set("viewTl", t("timeline"));
+  set("viewToday", t("goToday"));
+  set("popDaysLabel", t("daysLabel"));
+  set("leftWeek", t("week"));
+  set("leftMonth", t("month"));
+  const sb = document.getElementById("settingsBtn"); if (sb) sb.setAttribute("aria-label", t("settings"));
+  const fb = document.getElementById("fabBtn"); if (fb) fb.setAttribute("aria-label", t("newEventTitle"));
+}
+
 /* 通知ルール（複数可）: {id, leadMin, channel: "push"|"email", email} */
 let notifyRules = LS.get("notifyRules", null);
 if (!notifyRules) {
@@ -298,14 +341,14 @@ function fmtTime(d) { return d.getHours() + ":" + String(d.getMinutes()).padStar
 function fmtRange(a, b) { return fmtTime(a) + "–" + fmtTime(b); }
 function fmtNum(n) { return Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10); }
 function fmtLead(min) {
-  if (min === 0) return "開始時刻";
-  if (min < 60) return min + "分前";
-  if (min < 1440) return (min / 60) + "時間前";
-  return (min / 1440) + "日前";
+  if (min === 0) return t("remAtStart");
+  if (min < 60) return t("minBefore").replace("{n}", min);
+  if (min < 1440) return t("hourBefore").replace("{n}", min / 60);
+  return t("dayBefore").replace("{n}", min / 1440);
 }
 function isoDate(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
-const WD = ["日", "月", "火", "水", "木", "金", "土"];
+let WD = DOWS[lang];
 function isPastEvent(ev) {
   const now = new Date();
   if (ev.allDay) return startOfDay(ev.end) <= startOfDay(now);
@@ -326,7 +369,7 @@ function initAuth() {
   if (!window.google || !google.accounts) {
     if (authWaitStarted === null) authWaitStarted = Date.now();
     if (Date.now() - authWaitStarted > 6000) {
-      document.getElementById("loadMsg").textContent = "Google サインインの読み込みに失敗しました。通信環境を確認して、このページを再読み込みしてください。";
+      document.getElementById("loadMsg").textContent = t("gsiFail");
       return;
     }
     setTimeout(initAuth, 200); return;
@@ -336,7 +379,7 @@ function initAuth() {
     client_id: GOOGLE_CLIENT_ID, scope: SCOPE,
     ux_mode: "redirect",
     callback: (resp) => {
-      if (resp.error) { document.getElementById("signinMsg").textContent = "サインインできませんでした: " + resp.error; return; }
+      if (resp.error) { document.getElementById("signinMsg").textContent = t("signinFail") + resp.error; return; }
       token = { access_token: resp.access_token, expiresAt: Date.now() + (resp.expires_in - 60) * 1000 };
       sessionStorage.setItem("hc.token", JSON.stringify(token));
       enterApp();
@@ -345,7 +388,7 @@ function initAuth() {
   const saved = sessionStorage.getItem("hc.token");
   if (saved) { try { const t = JSON.parse(saved); if (t.expiresAt > Date.now()) { token = t; enterApp(); return; } } catch {} }
   const authErr = sessionStorage.getItem("hc.authError");
-  if (authErr) { sessionStorage.removeItem("hc.authError"); document.getElementById("signinMsg").textContent = "サインインできませんでした: " + authErr; }
+  if (authErr) { sessionStorage.removeItem("hc.authError"); document.getElementById("signinMsg").textContent = t("signinFail") + authErr; }
   document.getElementById("signin").classList.remove("hidden");
 }
 function signIn(silent) {
@@ -374,12 +417,12 @@ async function ensureToken() {
 
 /* ================= Google Calendar API ================= */
 async function api(path, opts = {}) {
-  if (!(await ensureToken())) throw new Error("サインインが必要です");
+  if (!(await ensureToken())) throw new Error(t("signinNeeded"));
   const res = await fetch("https://www.googleapis.com/calendar/v3" + path, {
     ...opts, headers: { "Authorization": "Bearer " + token.access_token, "Content-Type": "application/json", ...(opts.headers || {}) }
   });
-  if (res.status === 401) { token = null; sessionStorage.removeItem("hc.token"); throw new Error("サインインの有効期限が切れました。もう一度サインインしてください"); }
-  if (!res.ok && res.status !== 204) throw new Error("API エラー " + res.status);
+  if (res.status === 401) { token = null; sessionStorage.removeItem("hc.token"); throw new Error(t("sessionExpiredLong")); }
+  if (!res.ok && res.status !== 204) throw new Error(t("apiError") + res.status);
   return res.status === 204 ? null : res.json();
 }
 async function loadCalendars() {
@@ -430,7 +473,7 @@ function normalize(ev, cal) {
            writable: cal.accessRole === "owner" || cal.accessRole === "writer",
            reminderUseDefault: rem.useDefault !== false,
            reminderMin: rem.overrides && rem.overrides.length ? rem.overrides[0].minutes : null,
-           title: ev.summary || "（無題）", start, end, allDay, location: ev.location || "", notes: ev.description || "", raw: ev };
+           title: ev.summary || t("untitled"), start, end, allDay, location: ev.location || "", notes: ev.description || "", raw: ev };
 }
 
 /* ================= 累積計算（ネイティブ版 WeeklyHoursCalculator と同じ考え方） ================= */
@@ -477,7 +520,7 @@ function days() { return Array.from({ length: dayCount }, (_, i) => addDays(anch
 function hourH() { return linesPerHour * 19; }
 function render() {
   const ds = days();
-  document.getElementById("rangeTitle").textContent = ds[0].getFullYear() + "年" + (ds[0].getMonth() + 1) + "月";
+  document.getElementById("rangeTitle").textContent = fmtYM(ds[0]);
   document.getElementById("viewGrid").classList.toggle("sel", viewMode === "grid");
   document.getElementById("viewTl").classList.toggle("sel", viewMode === "timeline");
   const split = splitActive();
@@ -552,20 +595,24 @@ function packAllDay(bandDays, gutter) {
   });
 }
 function allDayBandEl(bandDays, gutter) {
+  const packed = packAllDay(bandDays, gutter);
+  const lanes = packed.reduce((m, p) => Math.max(m, p.lane + 1), 0);
+  // 設定行数は「最低限確保する行数」。実際のレーンが多いときは最大8行まで自動で広げ、それ以上は内部スクロール
+  const rowsShown = Math.max(allDayRows, Math.min(lanes, 8));
   const wrap = document.createElement("div");
   wrap.className = "adband";
-  wrap.style.height = (allDayRows * AD_ROW_H + 8) + "px";
+  wrap.style.height = (rowsShown * AD_ROW_H + 8) + "px";
   const inner = document.createElement("div");
   inner.className = "adbandInner";
   inner.style.gridTemplateColumns = (gutter ? "44px " : "") + "repeat(" + bandDays.length + ", 1fr)";
   inner.style.gridAutoRows = AD_ROW_H + "px";
   if (gutter) {
     const lab = document.createElement("div");
-    lab.className = "lab"; lab.textContent = "終日";
+    lab.className = "lab"; lab.textContent = t("allDay");
     lab.style.gridColumn = "1"; lab.style.gridRow = "1";
     inner.appendChild(lab);
   }
-  for (const p of packAllDay(bandDays, gutter)) {
+  for (const p of packed) {
     const el = document.createElement("div");
     el.className = "adbar" + (isPastEvent(p.ev) ? " past" : "");
     el.style.background = p.ev.color + "26";
@@ -618,7 +665,7 @@ function renderGrid() {
         for (let h = 0; h < nHours; h++) { const l = document.createElement("div"); l.className = "hl"; l.style.height = hh + "px"; bg.appendChild(l); }
         attachCreateGesture(bg, day, hh, win.startMin / 60);
         col.appendChild(bg);
-        for (const placed of layoutDay(day)) col.appendChild(blockEl(placed, day, hh, win.startMin));
+        { const pl = layoutDay(day); resolveDayOverlaps(pl, hh); for (const placed of pl) col.appendChild(blockEl(placed, day, hh, win.startMin)); }
         scroll.appendChild(col);
       }
     } else {
@@ -676,7 +723,7 @@ function renderTimeline() {
     for (let h = 0; h < nHours; h++) { const l = document.createElement("div"); l.className = "hl"; bg.appendChild(l); }
     attachCreateGesture(bg, day, HOUR_H, startH);
     col.appendChild(bg);
-    for (const placed of layoutDay(day)) col.appendChild(blockEl(placed, day, HOUR_H, win.startMin));
+    { const pl = layoutDay(day); resolveDayOverlaps(pl, HOUR_H); for (const placed of pl) col.appendChild(blockEl(placed, day, HOUR_H, win.startMin)); }
     tl.appendChild(col);
   }
   const todayIdx = ds.findIndex(d => isoDate(d) === isoDate(new Date()));
@@ -693,18 +740,14 @@ function renderTimeline() {
     }
   }
 }
-/* 重なる予定は横に並べず重ねて置く。開始・終了がほぼ同じ（±15分以内）グループは1つにまとめ、件数だけ出す */
+/* 重なる予定は横に並べず重ねて置く（クラスタ単位で siblings を共有） */
 function layoutDay(day) {
   const list = eventsOn(day, false);
   const placed = [];
   let cluster = [], clusterEnd = null;
   const flush = () => {
     if (!cluster.length) return;
-    const n = cluster.length;
-    const sSpread = Math.max(...cluster.map(e => e.start)) - Math.min(...cluster.map(e => e.start));
-    const eSpread = Math.max(...cluster.map(e => e.end)) - Math.min(...cluster.map(e => e.end));
-    const identical = n > 1 && sSpread <= 15 * 60000 && eSpread <= 15 * 60000;
-    cluster.forEach((ev, i) => placed.push({ ev, stack: i, stackSize: n, identical, siblings: cluster }));
+    cluster.forEach((ev, i) => placed.push({ ev, stack: i, stackSize: cluster.length, siblings: cluster }));
     cluster = []; clusterEnd = null;
   };
   for (const ev of list) {
@@ -715,9 +758,45 @@ function layoutDay(day) {
   flush();
   return placed;
 }
+/* 重なり解決: 上に重なる予定に隠れる部分を除いた「空き領域」にテキストをずらして置く。
+   空きが足りない予定は隠し、見えている一番上の予定に「他N件」を付ける */
+function computeOverlap(group, pxH) {
+  const minTextMin = 28 / pxH * 60; // テキスト表示に必要な最小の高さ（分）
+  let hiddenCount = 0, topVisible = null;
+  for (const p of group) {
+    const s = p.ev.start, e = p.ev.end;
+    let regions = [[s, e]];
+    const covers = group.filter(q => q.stack > p.stack).map(q => [q.ev.start, q.ev.end]).sort((a, b) => a[0] - b[0]);
+    for (const [cs, ce] of covers) {
+      const next = [];
+      for (const [rs, re] of regions) {
+        if (ce <= rs || cs >= re) { next.push([rs, re]); continue; }
+        if (cs > rs) next.push([rs, Math.min(cs, re)]);
+        if (ce < re) next.push([Math.max(ce, rs), re]);
+      }
+      regions = next;
+    }
+    const fit = regions.find(([rs, re]) => (re - rs) / 60000 >= minTextMin);
+    if (fit) { p.hidden = false; p.textOffMin = (fit[0] - s) / 60000; p.badge = 0; topVisible = p; }
+    else { p.hidden = true; p.textOffMin = 0; p.badge = 0; hiddenCount++; }
+  }
+  if (topVisible && hiddenCount > 0) topVisible.badge = hiddenCount;
+}
+/* その日の placed 全体をクラスタごとに解く（blockEl の前に呼ぶ） */
+function resolveDayOverlaps(placedList, pxH) {
+  const groups = new Map();
+  for (const p of placedList) {
+    if (!groups.has(p.siblings)) groups.set(p.siblings, []);
+    groups.get(p.siblings).push(p);
+  }
+  for (const g of groups.values()) {
+    if (g.length === 1) { g[0].hidden = false; g[0].textOffMin = 0; g[0].badge = 0; }
+    else computeOverlap(g, pxH);
+  }
+}
 function blockEl(placed, day, pxH, winStartMin) {
   winStartMin = winStartMin || 0;
-  if (placed.identical && placed.stack > 0) return document.createDocumentFragment();
+  if (placed.hidden) return document.createDocumentFragment();
   const ev = placed.ev;
   const dayStart = startOfDay(day);
   const sMin = Math.max(0, (ev.start - dayStart) / 60000), eMin = Math.min(1440, (ev.end - dayStart) / 60000);
@@ -725,18 +804,15 @@ function blockEl(placed, day, pxH, winStartMin) {
   el.className = "blk" + (isPastEvent(ev) ? " past" : "");
   el.style.top = ((sMin - winStartMin) / 60 * pxH) + "px";
   el.style.height = Math.max(18, (eMin - sMin) / 60 * pxH) + "px";
-  const off = placed.identical ? 0 : placed.stack * 5;
+  const off = placed.stack * 5;
   el.style.left = off + "px";
   el.style.width = "calc(100% - " + (off + 3) + "px)";
   el.style.zIndex = placed.stack + 1;
   el.style.borderLeftColor = ev.color; el.style.background = ev.color + "2b";
-  let html;
-  if (placed.identical) {
-    html = '<div class="tm">' + esc(fmtRange(ev.start, ev.end)) + '</div><div>' + placed.stackSize + "件の予定</div>";
-  } else {
-    html = '<div class="tm">' + esc(fmtRange(ev.start, ev.end)) + '</div><div>' + esc(ev.title) + "</div>";
-    if (cumMap.has(ev.id)) html += '<div class="cum">' + esc(cumMap.get(ev.id)) + "</div>";
-  }
+  if (placed.textOffMin) el.style.paddingTop = (placed.textOffMin / 60 * pxH + 2) + "px";
+  let html = '<div class="tm">' + esc(fmtRange(ev.start, ev.end)) + '</div><div>' + esc(ev.title) + "</div>";
+  if (cumMap.has(ev.id)) html += '<div class="cum">' + esc(cumMap.get(ev.id)) + "</div>";
+  if (placed.badge) html += '<div class="cum">' + esc(t("otherCount").replace("{n}", placed.badge)) + "</div>";
   el.innerHTML = html;
   attachInteractions(el, ev, { timelineDay: day, hourH: pxH, blockHeightPx: Math.max(18, (eMin - sMin) / 60 * pxH), siblings: placed.siblings, siblingIndex: placed.stack });
   return el;
@@ -746,10 +822,10 @@ function blockEl(placed, day, pxH, winStartMin) {
 function renderMonth() {
   cumMap = cumulativeLabels();
   const y = monthCursor.getFullYear(), m = monthCursor.getMonth();
-  document.getElementById("rangeTitle").textContent = y + "年" + (m + 1) + "月";
+  document.getElementById("rangeTitle").textContent = fmtYM(monthCursor);
   const gs = monthGridStart();
   const todayIso = isoDate(new Date());
-  let html = '<div class="mHead"><span class="mt">' + y + "年" + (m + 1) + '月</span><button id="mPrev">‹</button><button id="mNext">›</button></div><div class="mGrid">';
+  let html = '<div class="mHead"><span class="mt">' + fmtYM(monthCursor) + '</span><button id="mPrev">‹</button><button id="mNext">›</button></div><div class="mGrid">';
   for (let i = 0; i < 7; i++) html += '<div class="mwd">' + WD[(displayWeekStart + i) % 7] + "</div>";
   for (let i = 0; i < 42; i++) {
     const day = addDays(gs, i);
@@ -770,7 +846,7 @@ function renderMonth() {
 /* ================= 右ペイン（選択した日の1日表示） ================= */
 function renderDayPane() {
   const day = selectedDay;
-  document.getElementById("dayPaneHead").textContent = (day.getMonth() + 1) + "月" + day.getDate() + "日（" + WD[day.getDay()] + "）";
+  document.getElementById("dayPaneHead").textContent = fmtDayHead(day);
   const ad = document.getElementById("dayPaneAllDay");
   ad.innerHTML = "";
   for (const ev of eventsOn(day, true)) ad.appendChild(pillEl(ev, ad));
@@ -789,7 +865,7 @@ function renderDayPane() {
   for (let h = 0; h < nHours; h++) { const l = document.createElement("div"); l.className = "hl"; bg.appendChild(l); }
   attachCreateGesture(bg, day, HOUR_H, startH);
   col.appendChild(bg);
-  for (const placed of layoutDay(day)) col.appendChild(blockEl(placed, day, HOUR_H, win.startMin));
+  { const pl = layoutDay(day); resolveDayOverlaps(pl, HOUR_H); for (const placed of pl) col.appendChild(blockEl(placed, day, HOUR_H, win.startMin)); }
   tl.appendChild(col);
 }
 
@@ -843,7 +919,7 @@ function attachInteractions(el, ev, opt) {
       if (Math.abs(cdx) > 40 && Math.abs(cdx) > Math.abs(cdy) * 1.5) return;
       openDetail(ev, opt.siblings, opt.siblingIndex || 0); return;
     }
-    if (!ev.writable) { toast("このカレンダーは読み取り専用です"); return; }
+    if (!ev.writable) { toast(t("readOnly")); return; }
     try {
       if (ev.allDay) {
         const colW = opt.columnEl ? opt.columnEl.getBoundingClientRect().width / (opt.cols || 1) : 80;
@@ -851,7 +927,7 @@ function attachInteractions(el, ev, opt) {
         if (dayOff === 0) return;
         const ns = addDays(ev.start, dayOff), ne = addDays(ev.end, dayOff);
         await patchEvent(ev, { start: { date: isoDate(ns) }, end: { date: isoDate(ne) } });
-        toast("移動しました");
+        toast(t("moved"));
       } else if (opt.timelineDay) {
         const pxH = opt.hourH || HOUR_H;
         const mins = Math.round((cdy / pxH * 60) / 15) * 15;
@@ -863,7 +939,7 @@ function attachInteractions(el, ev, opt) {
         if (mode === "end") { ne = new Date(ne.getTime() + mins * 60000); if (ne - ns < 15 * 60000) return; }
         if (mins === 0 && dayOff === 0) return;
         await patchEvent(ev, { start: { dateTime: ns.toISOString() }, end: { dateTime: ne.toISOString() } });
-        toast("更新しました");
+        toast(t("refreshDone"));
       } else {
         // グリッドのカード: 横=日、縦=時刻（28px=1時間）
         const colW = opt.columnEl ? opt.columnEl.getBoundingClientRect().width : 80;
@@ -873,7 +949,7 @@ function attachInteractions(el, ev, opt) {
         let ns = addDays(ev.start, dayOff), ne = addDays(ev.end, dayOff);
         ns = new Date(ns.getTime() + mins * 60000); ne = new Date(ne.getTime() + mins * 60000);
         await patchEvent(ev, { start: { dateTime: ns.toISOString() }, end: { dateTime: ne.toISOString() } });
-        toast("移動しました");
+        toast(t("moved"));
       }
       await refresh();
     } catch (err) { toast(err.message); }
@@ -908,12 +984,12 @@ const modal = document.getElementById("modal");
 function closeModal() { modalBack.classList.add("hidden"); modal.innerHTML = ""; }
 modalBack.addEventListener("click", (e) => { if (e.target === modalBack) closeModal(); });
 function reminderText(ev) {
-  if (ev.reminderUseDefault) return "カレンダーの既定";
-  if (ev.reminderMin === null || ev.reminderMin === undefined) return "なし";
+  if (ev.reminderUseDefault) return t("remDefault");
+  if (ev.reminderMin === null || ev.reminderMin === undefined) return t("remNone");
   return fmtLead(ev.reminderMin);
 }
 function reminderOptions(sel) {
-  const opts = [ ["default", "カレンダーの既定"], ["none", "なし"], ["0", "開始時刻"], ["10", "10分前"], ["30", "30分前"], ["60", "1時間前"], ["120", "2時間前"], ["1440", "1日前"] ];
+  const opts = [ ["default", t("remDefault")], ["none", t("remNone")], ["0", t("remAtStart")], ["10", fmtLead(10)], ["30", fmtLead(30)], ["60", fmtLead(60)], ["120", fmtLead(120)], ["1440", fmtLead(1440)] ];
   return opts.map(o => '<option value="' + o[0] + '"' + (sel === o[0] ? " selected" : "") + ">" + o[1] + "</option>").join("");
 }
 function reminderBody(selVal) {
@@ -925,20 +1001,20 @@ function openDetail(ev, siblings, sIdx) {
   siblings = siblings && siblings.length ? siblings : [ev];
   sIdx = sIdx || 0;
   const when = ev.allDay
-    ? isoDate(ev.start) + (ev.end - ev.start > 86400000 ? " 〜 " + isoDate(addDays(ev.end, -1)) : "") + "（終日）"
+    ? isoDate(ev.start) + (ev.end - ev.start > 86400000 ? " 〜 " + isoDate(addDays(ev.end, -1)) : "") + " (" + t("allDay") + ")"
     : ev.start.getFullYear() + "/" + (ev.start.getMonth() + 1) + "/" + ev.start.getDate() + " " + fmtRange(ev.start, ev.end);
   modal.innerHTML =
     "<h2>" + esc(ev.title) + "</h2>" +
-    (siblings.length > 1 ? '<div class="row"><span class="k">同じ時間帯の予定</span>' + (sIdx + 1) + " / " + siblings.length + "件</div>" : "") +
-    '<div class="row"><span class="k">日時</span>' + esc(when) + "</div>" +
-    '<div class="row"><span class="k">カレンダー</span>' + esc(ev.calendarName) + "</div>" +
-    '<div class="row"><span class="k">通知</span>' + esc(reminderText(ev)) + "</div>" +
-    (ev.location ? '<div class="row"><span class="k">場所</span>' + esc(ev.location) + "</div>" : "") +
-    (ev.notes ? '<div class="row"><span class="k">メモ</span>' + esc(ev.notes).replace(/\n/g, "<br>") + "</div>" : "") +
+    (siblings.length > 1 ? '<div class="row"><span class="k">" + t("sameTime") + "</span>' + (sIdx + 1) + " / " + siblings.length + "</div>" : "") +
+    '<div class="row"><span class="k">" + t("dateTime") + "</span>' + esc(when) + "</div>" +
+    '<div class="row"><span class="k">" + t("calendar") + "</span>' + esc(ev.calendarName) + "</div>" +
+    '<div class="row"><span class="k">" + t("notifyLabel") + "</span>' + esc(reminderText(ev)) + "</div>" +
+    (ev.location ? '<div class="row"><span class="k">" + t("location") + "</span>' + esc(ev.location) + "</div>" : "") +
+    (ev.notes ? '<div class="row"><span class="k">" + t("notes") + "</span>' + esc(ev.notes).replace(/\n/g, "<br>") + "</div>" : "") +
     '<div class="btns">' +
-    (siblings.length > 1 ? '<button id="dPrev"' + (sIdx <= 0 ? " disabled" : "") + ">‹ 前の予定</button><button id=\"dNext\"" + (sIdx >= siblings.length - 1 ? " disabled" : "") + ">次の予定 ›</button>" : "") +
-    (ev.writable ? '<button id="mEdit" class="primary">編集</button>' : "") +
-    '<button id="mClose">閉じる</button></div>';
+    (siblings.length > 1 ? '<button id="dPrev"' + (sIdx <= 0 ? " disabled" : "") + ">" + t("prevEv") + '</button><button id="dNext"' + (sIdx >= siblings.length - 1 ? " disabled" : "") + ">" + t("nextEv") + "</button>" : "") +
+    (ev.writable ? '<button id="mEdit" class="primary">" + t("edit") + "</button>' : "") +
+    '<button id="mClose">" + t("close") + "</button></div>';
   modalBack.classList.remove("hidden");
   document.getElementById("mClose").onclick = closeModal;
   if (ev.writable) document.getElementById("mEdit").onclick = () => openEdit(ev);
@@ -954,15 +1030,15 @@ function dtLocal(d) {
 }
 function openEdit(ev) {
   modal.innerHTML =
-    "<h2>予定を編集</h2>" +
-    '<div class="row"><span class="k">タイトル</span><input type="text" id="eTitle" value="' + esc(ev.title) + '"></div>' +
-    '<label class="chk"><input type="checkbox" id="eAllDay" ' + (ev.allDay ? "checked" : "") + "> 終日</label>" +
-    '<div class="row"><span class="k">開始</span><input type="datetime-local" id="eStart" value="' + dtLocal(ev.start) + '"></div>' +
-    '<div class="row"><span class="k">終了</span><input type="datetime-local" id="eEnd" value="' + dtLocal(ev.end) + '"></div>' +
-    '<div class="row"><span class="k">場所</span><input type="text" id="eLoc" value="' + esc(ev.location) + '"></div>' +
-    '<div class="row"><span class="k">通知（Google カレンダーにも保存されます）</span><select id="eRem">' + reminderOptions(ev.reminderUseDefault ? "default" : ev.reminderMin === null ? "none" : String(ev.reminderMin)) + "</select></div>" +
-    '<div class="row"><span class="k">メモ</span><textarea id="eNotes">' + esc(ev.notes) + "</textarea></div>" +
-    '<div class="btns"><button id="eSave" class="primary">保存</button><button id="eDel" class="danger">削除</button><button id="eCancel">キャンセル</button></div>';
+    "<h2>" + t("editEvent") + "</h2>" +
+    '<div class="row"><span class="k">" + t("titleLabel") + "</span><input type="text" id="eTitle" value="' + esc(ev.title) + '"></div>' +
+    '<label class="chk"><input type="checkbox" id="eAllDay" ' + (ev.allDay ? "checked" : "") + "> " + t("allDay") + "</label>" +
+    '<div class="row"><span class="k">" + t("start") + "</span><input type="datetime-local" id="eStart" value="' + dtLocal(ev.start) + '"></div>' +
+    '<div class="row"><span class="k">" + t("end") + "</span><input type="datetime-local" id="eEnd" value="' + dtLocal(ev.end) + '"></div>' +
+    '<div class="row"><span class="k">" + t("location") + "</span><input type="text" id="eLoc" value="' + esc(ev.location) + '"></div>' +
+    '<div class="row"><span class="k">" + t("notifyLabel") + t("remSuffix") + "</span><select id="eRem">' + reminderOptions(ev.reminderUseDefault ? "default" : ev.reminderMin === null ? "none" : String(ev.reminderMin)) + "</select></div>" +
+    '<div class="row"><span class="k">" + t("notes") + "</span><textarea id="eNotes">' + esc(ev.notes) + "</textarea></div>" +
+    '<div class="btns"><button id="eSave" class="primary">" + t("save") + "</button><button id="eDel" class="danger">" + t("del") + "</button><button id="eCancel">" + t("cancel") + "</button></div>';
   document.getElementById("eCancel").onclick = () => openDetail(ev);
   document.getElementById("eSave").onclick = async () => {
     try {
@@ -972,14 +1048,14 @@ function openEdit(ev) {
       if (allDay) { body.start = { date: isoDate(s) }; body.end = { date: isoDate(e2 <= s ? addDays(s, 1) : e2) }; }
       else { body.start = { dateTime: s.toISOString() }; body.end = { dateTime: e2.toISOString() }; }
       await patchEvent(ev, body);
-      closeModal(); toast("保存しました"); await refresh();
+      closeModal(); toast(t("saved")); await refresh();
     } catch (err) { toast(err.message); }
   };
   document.getElementById("eDel").onclick = async () => {
-    if (!confirm("この予定を削除しますか？")) return;
+    if (!confirm(t("deleteConfirm"))) return;
     try {
       await api("/calendars/" + encodeURIComponent(ev.calendarId) + "/events/" + encodeURIComponent(ev.id), { method: "DELETE" });
-      closeModal(); toast("削除しました"); await refresh();
+      closeModal(); toast(t("deleted")); await refresh();
     } catch (err) { toast(err.message); }
   };
 }
@@ -988,25 +1064,25 @@ function openCreate(day, hour) {
   const e = new Date(s.getTime() + 3600000);
   const writable = calendars.filter(c => isCalVisible(c) && (c.accessRole === "owner" || c.accessRole === "writer"));
   modal.innerHTML =
-    "<h2>新しい予定</h2>" +
-    '<div class="row"><span class="k">タイトル</span><input type="text" id="cTitle" placeholder="タイトル"></div>' +
-    '<div class="row"><span class="k">カレンダー</span><select id="cCal">' + writable.map(c => '<option value="' + esc(c.id) + '">' + esc(c.summary) + "</option>").join("") + "</select></div>" +
-    '<label class="chk"><input type="checkbox" id="cAllDay"> 終日</label>' +
-    '<div class="row"><span class="k">開始</span><input type="datetime-local" id="cStart" value="' + dtLocal(s) + '"></div>' +
-    '<div class="row"><span class="k">終了</span><input type="datetime-local" id="cEnd" value="' + dtLocal(e) + '"></div>' +
-    '<div class="row"><span class="k">通知（Google カレンダーにも保存されます）</span><select id="cRem">' + reminderOptions("default") + "</select></div>" +
-    '<div class="btns"><button id="cSave" class="primary">作成</button><button id="cCancel">キャンセル</button></div>';
+    "<h2>" + t("newEventTitle") + "</h2>" +
+    '<div class="row"><span class="k">" + t("titleLabel") + "</span><input type="text" id="cTitle" placeholder="' + t("titleLabel") + '"></div>' +
+    '<div class="row"><span class="k">" + t("calendar") + "</span><select id="cCal">' + writable.map(c => '<option value="' + esc(c.id) + '">' + esc(c.summary) + "</option>").join("") + "</select></div>" +
+    '<label class="chk"><input type="checkbox" id="cAllDay"> " + t("allDay") + "</label>' +
+    '<div class="row"><span class="k">" + t("start") + "</span><input type="datetime-local" id="cStart" value="' + dtLocal(s) + '"></div>' +
+    '<div class="row"><span class="k">" + t("end") + "</span><input type="datetime-local" id="cEnd" value="' + dtLocal(e) + '"></div>' +
+    '<div class="row"><span class="k">" + t("notifyLabel") + t("remSuffix") + "</span><select id="cRem">' + reminderOptions("default") + "</select></div>" +
+    '<div class="btns"><button id="cSave" class="primary">" + t("create") + "</button><button id="cCancel">" + t("cancel") + "</button></div>';
   modalBack.classList.remove("hidden");
   document.getElementById("cCancel").onclick = closeModal;
   document.getElementById("cSave").onclick = async () => {
     try {
       const allDay = document.getElementById("cAllDay").checked;
       const sv = new Date(document.getElementById("cStart").value), ev2 = new Date(document.getElementById("cEnd").value);
-      const body = { summary: document.getElementById("cTitle").value || "（無題）", reminders: reminderBody(document.getElementById("cRem").value) };
+      const body = { summary: document.getElementById("cTitle").value || t("untitled"), reminders: reminderBody(document.getElementById("cRem").value) };
       if (allDay) { body.start = { date: isoDate(sv) }; body.end = { date: isoDate(ev2 <= sv ? addDays(sv, 1) : ev2) }; }
       else { body.start = { dateTime: sv.toISOString() }; body.end = { dateTime: ev2.toISOString() }; }
       await api("/calendars/" + encodeURIComponent(document.getElementById("cCal").value) + "/events", { method: "POST", body: JSON.stringify(body) });
-      closeModal(); toast("作成しました"); await refresh();
+      closeModal(); toast(t("created")); await refresh();
     } catch (err) { toast(err.message); }
   };
 }
@@ -1014,64 +1090,69 @@ function openCreate(day, hour) {
 /* ================= 設定 ================= */
 function dayOptions(sel) {
   let h = "";
-  for (let i = 1; i <= 14; i++) h += '<option value="' + i + '"' + (i === sel ? " selected" : "") + ">" + i + "日</option>";
+  for (let i = 1; i <= 14; i++) h += '<option value="' + i + '"' + (i === sel ? " selected" : "") + ">" + i + t("daysSuffix") + "</option>";
   return h;
 }
 function openSettings() {
   const calRows = calendars.map(c =>
-    '<label class="chk"><input type="checkbox" class="calVis" data-id="' + esc(c.id) + '"' + (isCalVisible(c) ? " checked" : "") + '><span class="cdot" style="background:' + esc(c.backgroundColor || "#888") + '"></span>' + esc(c.summary) + (c.primary ? "（メイン）" : "") + "</label>"
+    '<label class="chk"><input type="checkbox" class="calVis" data-id="' + esc(c.id) + '"' + (isCalVisible(c) ? " checked" : "") + '><span class="cdot" style="background:' + esc(c.backgroundColor || "#888") + '"></span>' + esc(c.summary) + (c.primary ? t("primarySuffix") : "") + "</label>"
   ).join("");
   modal.innerHTML =
-    "<h2>設定</h2>" +
-    "<h3>表示</h3>" +
-    '<div class="row"><span class="k">色使い</span><select id="sTheme">' +
-    '<option value="cool"' + (theme === "cool" ? " selected" : "") + ">A クール（淡い背景）</option>" +
-    '<option value="warm"' + (theme === "warm" ? " selected" : "") + ">B ウォーム（クリーム背景）</option>" +
-    '<option value="dark"' + (theme === "dark" ? " selected" : "") + ">C ダーク</option></select></div>" +
-    '<div class="row"><span class="k">文字の大きさ</span><select id="sFont">' +
-    FONT_OPTIONS.map(o => '<option value="' + o.v + '"' + (fontScale === o.v ? " selected" : "") + ">" + o.label + "</option>").join("") + "</select></div>" +
-    '<div class="row"><span class="k">グリッドの時間予定</span><select id="sGridStyle">' +
-    '<option value="pack"' + (gridStyle === "pack" ? " selected" : "") + ">上に詰めて表示</option>" +
-    '<option value="time"' + (gridStyle === "time" ? " selected" : "") + ">時間軸に合わせる</option></select></div>" +
-    '<div class="row"><span class="k">時間軸スタイルで1時間あたりの行数</span><select id="sLines">' +
-    [2, 3, 4, 5, 6].map(n => '<option value="' + n + '"' + (linesPerHour === n ? " selected" : "") + ">" + n + "行</option>").join("") + "</select></div>" +
-    '<div class="row"><span class="k">全日予定の表示行数</span><select id="sAllDayRows">' +
-    [1, 2, 3, 4, 5].map(n => '<option value="' + n + '"' + (allDayRows === n ? " selected" : "") + ">" + n + "行</option>").join("") + "</select></div>" +
-    '<div class="row"><span class="k">表示の週の始まり（7日以上の表示で使用）</span><select id="sWeekStart">' +
-    WD.map((w, i) => '<option value="' + i + '"' + (displayWeekStart === i ? " selected" : "") + ">" + w + "曜日</option>").join("") + "</select></div>" +
-    '<div class="row"><span class="k">外側ディスプレイ（狭い画面）の表示日数</span><select id="sOuterDays">' + dayOptions(outerDays) + "</select></div>" +
-    '<div class="row"><span class="k">内側ディスプレイ（広い画面）の表示日数</span><select id="sInnerDays">' + dayOptions(innerDays) + "</select></div>" +
-    '<label class="chk"><input type="checkbox" id="sAdScroll" ' + (allDayScroll ? "checked" : "") + "> 全日予定の文字を自動スクロール</label>" +
-    '<div class="row"><span class="k">全日予定のスクロール速度</span><select id="sMqSpeed">' +
-    '<option value="25"' + (mqSpeed === 25 ? " selected" : "") + ">遅い</option>" +
-    '<option value="45"' + (mqSpeed === 45 ? " selected" : "") + ">普通</option>" +
-    '<option value="80"' + (mqSpeed === 80 ? " selected" : "") + ">速い</option></select></div>" +
-    "<h3>通知</h3>" +
-    '<p style="color:var(--sub); font-size:12px;">予定ごとの通知は、予定の編集・作成画面で設定すると Google カレンダーに保存され、Google からも通知されます。ここでの通知は、このアプリ内とメール向けの追加の通知です。</p>' +
+    "<h2>" + t("settings") + "</h2>" +
+    "<h3>" + t("display") + "</h3>" +
+    '<div class="row"><span class="k">' + t("langLabel") + '</span><select id="sLang">' +
+    '<option value="ja"' + (lang === "ja" ? " selected" : "") + ">日本語</option>" +
+    '<option value="en"' + (lang === "en" ? " selected" : "") + ">English</option>" +
+    '<option value="ko"' + (lang === "ko" ? " selected" : "") + ">한국어</option></select></div>" +
+    '<div class="row"><span class="k">' + t("themeLabel") + '</span><select id="sTheme">' +
+    '<option value="cool"' + (theme === "cool" ? " selected" : "") + ">" + t("themeA") + "</option>" +
+    '<option value="warm"' + (theme === "warm" ? " selected" : "") + ">" + t("themeB") + "</option>" +
+    '<option value="dark"' + (theme === "dark" ? " selected" : "") + ">" + t("themeC") + "</option></select></div>" +
+    '<div class="row"><span class="k">' + t("fontSize") + '</span><select id="sFont">' +
+    FONT_OPTIONS.map((o, i) => '<option value="' + o.v + '"' + (fontScale === o.v ? " selected" : "") + ">" + [t("fontS"), t("fontStd"), t("fontL"), t("fontXL")][i] + "</option>").join("") + "</select></div>" +
+    '<div class="row"><span class="k">' + t("gridStyleLabel") + '</span><select id="sGridStyle">' +
+    '<option value="pack"' + (gridStyle === "pack" ? " selected" : "") + ">" + t("gridPack") + "</option>" +
+    '<option value="time"' + (gridStyle === "time" ? " selected" : "") + ">" + t("gridTime") + "</option></select></div>" +
+    '<div class="row"><span class="k">' + t("linesPerHourLabel") + '</span><select id="sLines">' +
+    [2, 3, 4, 5, 6].map(n => '<option value="' + n + '"' + (linesPerHour === n ? " selected" : "") + ">" + n + t("rowSuffix") + "</option>").join("") + "</select></div>" +
+    '<div class="row"><span class="k">' + t("allDayRowsLabel") + '</span><select id="sAllDayRows">' +
+    [1, 2, 3, 4, 5].map(n => '<option value="' + n + '"' + (allDayRows === n ? " selected" : "") + ">" + n + t("rowSuffix") + "</option>").join("") + "</select></div>" +
+    '<div class="row"><span class="k">' + t("weekStartDisplay") + '</span><select id="sWeekStart">' +
+    DOW_LONG[lang].map((w, i) => '<option value="' + i + '"' + (displayWeekStart === i ? " selected" : "") + ">" + w + "</option>").join("") + "</select></div>" +
+    '<div class="row"><span class="k">' + t("outerDaysLabel") + '</span><select id="sOuterDays">' + dayOptions(outerDays) + "</select></div>" +
+    '<div class="row"><span class="k">' + t("innerDaysLabel") + '</span><select id="sInnerDays">' + dayOptions(innerDays) + "</select></div>" +
+    '<label class="chk"><input type="checkbox" id="sAdScroll" ' + (allDayScroll ? "checked" : "") + "> " + t("adScrollLabel") + "</label>" +
+    '<div class="row"><span class="k">' + t("mqSpeedLabel") + '</span><select id="sMqSpeed">' +
+    '<option value="25"' + (mqSpeed === 25 ? " selected" : "") + ">" + t("speedSlow") + "</option>" +
+    '<option value="45"' + (mqSpeed === 45 ? " selected" : "") + ">" + t("speedNorm") + "</option>" +
+    '<option value="80"' + (mqSpeed === 80 ? " selected" : "") + ">" + t("speedFast") + "</option></select></div>" +
+    "<h3>" + t("notifySection") + "</h3>" +
+    '<p style="color:var(--sub); font-size:12px;">' + t("notifyNote") + "</p>" +
     '<div id="notifyRules"></div>' +
-    '<div class="btns"><button id="addRuleBtn">＋ 通知を追加</button></div>' +
-    '<p style="color:var(--sub); font-size:12px;">通知は、このアプリを開いている間（と開いた直後）に、表示範囲の予定について届きます。プッシュ通知は iPhone ではホーム画面に追加したアプリで使えます。メールは、サインイン中の Google アカウントから、指定した宛先へ送ります。</p>' +
-    "<h3>累積表示</h3>" +
-    '<div class="row"><span class="k">キーワード</span><input type="text" id="sKw" value="' + esc(rule.keyword) + '"></div>' +
-    '<div class="row"><span class="k">週の目標時間</span><input type="number" id="sGoal" value="' + rule.goal + '" min="1"></div>' +
-    '<div class="row"><span class="k">週の開始曜日（0=日〜6=土）</span><input type="number" id="sDow" value="' + rule.weekStartDow + '" min="0" max="6"></div>' +
-    '<div class="row"><span class="k">週の開始時刻（時）</span><input type="number" id="sHour" value="' + Math.floor(rule.weekStartMin / 60) + '" min="0" max="23"></div>' +
-    '<label class="chk"><input type="checkbox" id="sEnabled" ' + (rule.enabled ? "checked" : "") + "> 累積表示を使う</label>" +
-    "<h3>カレンダー</h3>" +
-    '<div class="row"><span class="k">表示のオン・オフは即反映</span></div>' +
+    '<div class="btns"><button id="addRuleBtn">＋ ' + t("addRule") + "</button></div>" +
+    '<p style="color:var(--sub); font-size:12px;">' + t("notifyNote2") + "</p>" +
+    "<h3>" + t("cumSection") + "</h3>" +
+    '<div class="row"><span class="k">' + t("keyword") + '</span><input type="text" id="sKw" value="' + esc(rule.keyword) + '"></div>' +
+    '<div class="row"><span class="k">' + t("goalHours") + '</span><input type="number" id="sGoal" value="' + rule.goal + '" min="1"></div>' +
+    '<div class="row"><span class="k">' + t("weekStartDowLabel") + '</span><input type="number" id="sDow" value="' + rule.weekStartDow + '" min="0" max="6"></div>' +
+    '<div class="row"><span class="k">' + t("weekStartHourLabel") + '</span><input type="number" id="sHour" value="' + Math.floor(rule.weekStartMin / 60) + '" min="0" max="23"></div>' +
+    '<label class="chk"><input type="checkbox" id="sEnabled" ' + (rule.enabled ? "checked" : "") + "> " + t("useCumLabel") + "</label>" +
+    "<h3>" + t("calendarsSection") + "</h3>" +
+    '<div class="row"><span class="k">' + t("visNote") + "</span></div>" +
     calRows +
-    '<div class="row"><span class="k">カレンダーIDで追加（共有・公開カレンダー）</span><input type="text" id="addCalId" placeholder="カレンダーID"></div>' +
-    '<div class="btns"><button id="addCalBtn">IDで追加</button></div>' +
-    '<div class="row"><span class="k">新しいカレンダーを作成</span><input type="text" id="newCalName" placeholder="カレンダー名"></div>' +
-    '<div class="btns"><button id="newCalBtn">作成</button></div>' +
-    "<h3>アカウント</h3>" +
-    '<div class="btns"><button id="sSignout" class="danger">ログアウト</button></div>' +
-    '<div class="btns"><button id="sSave" class="primary">保存</button><button id="sCancel">キャンセル</button></div>' +
-    '<p style="color:var(--sub); font-size:12px;">設定はこの端末のブラウザ内に保存されます。</p>';
+    '<div class="row"><span class="k">' + t("addByIdLabel") + '</span><input type="text" id="addCalId" placeholder="' + t("calIdPh") + '"></div>' +
+    '<div class="btns"><button id="addCalBtn">' + t("addByIdBtn") + "</button></div>" +
+    '<div class="row"><span class="k">' + t("createCalLabel") + '</span><input type="text" id="newCalName" placeholder="' + t("calNamePh") + '"></div>' +
+    '<div class="btns"><button id="newCalBtn">' + t("create") + "</button></div>" +
+    "<h3>" + t("account") + "</h3>" +
+    '<div class="btns"><button id="sSignout" class="danger">' + t("logout") + "</button></div>" +
+    '<div class="btns"><button id="sSave" class="primary">' + t("save") + '</button><button id="sCancel">' + t("cancel") + "</button></div>" +
+    '<p style="color:var(--sub); font-size:12px;">' + t("savedNote") + "</p>";
   modalBack.classList.remove("hidden");
   document.querySelectorAll(".calVis").forEach(cb => {
     cb.onchange = () => { calVis[cb.dataset.id] = cb.checked; LS.set("calVis", calVis); refresh(); };
   });
+  document.getElementById("sLang").onchange = (e) => { lang = e.target.value; LS.set("lang", lang); applyStaticTexts(); syncDaysSelLabels(); refresh(); openSettings(); };
   document.getElementById("sFont").onchange = (e) => { fontScale = Number(e.target.value); LS.set("fontScale", fontScale); applyFont(); };
   document.getElementById("sTheme").onchange = (e) => { theme = e.target.value; LS.set("theme", theme); applyTheme(); };
   document.getElementById("sGridStyle").onchange = (e) => { gridStyle = e.target.value; LS.set("gridStyle", gridStyle); render(); };
@@ -1093,8 +1174,8 @@ function openSettings() {
     try {
       await api("/users/me/calendarList", { method: "POST", body: JSON.stringify({ id }) });
       calVis[id] = true; LS.set("calVis", calVis);
-      await loadCalendars(); await refresh(); openSettings(); toast("カレンダーを追加しました");
-    } catch (err) { toast("追加できませんでした: " + err.message); }
+      await loadCalendars(); await refresh(); openSettings(); toast(t("calAdded"));
+    } catch (err) { toast(t("addFail") + err.message); }
   };
   document.getElementById("newCalBtn").onclick = async () => {
     const name = document.getElementById("newCalName").value.trim();
@@ -1102,8 +1183,8 @@ function openSettings() {
     try {
       const created = await api("/calendars", { method: "POST", body: JSON.stringify({ summary: name }) });
       if (created && created.id) { calVis[created.id] = true; LS.set("calVis", calVis); }
-      await loadCalendars(); await refresh(); openSettings(); toast("カレンダーを作成しました");
-    } catch (err) { toast("作成できませんでした: " + err.message); }
+      await loadCalendars(); await refresh(); openSettings(); toast(t("calCreated"));
+    } catch (err) { toast(t("createFail") + err.message); }
   };
   document.getElementById("sSignout").onclick = signOut;
   document.getElementById("sCancel").onclick = closeModal;
@@ -1112,21 +1193,21 @@ function openSettings() {
              weekStartDow: Math.min(6, Math.max(0, Number(document.getElementById("sDow").value) || 0)),
              weekStartMin: Math.min(23, Math.max(0, Number(document.getElementById("sHour").value) || 0)) * 60,
              enabled: document.getElementById("sEnabled").checked };
-    LS.set("rule", rule); closeModal(); render(); toast("設定を保存しました");
+    LS.set("rule", rule); closeModal(); render(); toast(t("settingsSaved"));
   };
 }
 function renderRuleRows() {
   const host = document.getElementById("notifyRules");
   if (!host) return;
-  if (!notifyRules.length) { host.innerHTML = '<p style="color:var(--sub); font-size:13px;">通知は未設定です。「＋ 通知を追加」から追加できます。</p>'; return; }
+  if (!notifyRules.length) { host.innerHTML = '<p style="color:var(--sub); font-size:13px;">' + t("noRules") + "</p>"; return; }
   host.innerHTML = notifyRules.map((r, i) =>
     '<div class="ruleRow" data-i="' + i + '"><div class="rr1">' +
-    '<select class="rLead">' + [0, 10, 30, 60, 120].map(m => '<option value="' + m + '"' + (r.leadMin === m ? " selected" : "") + ">" + (m === 0 ? "開始時刻" : m + "分前") + "</option>").join("") + "</select>" +
+    '<select class="rLead">' + [0, 10, 30, 60, 120].map(m => '<option value="' + m + '"' + (r.leadMin === m ? " selected" : "") + ">" + fmtLead(m) + "</option>").join("") + "</select>" +
     '<select class="rChannel">' +
-    '<option value="push"' + (r.channel === "push" ? " selected" : "") + ">プッシュ通知</option>" +
-    '<option value="email"' + (r.channel === "email" ? " selected" : "") + ">メール</option></select></div>" +
-    (r.channel === "email" ? '<input type="text" class="rEmail" placeholder="送信先メールアドレス" value="' + esc(r.email || "") + '">' : "") +
-    '<button class="delRule">この通知を削除</button></div>'
+    '<option value="push"' + (r.channel === "push" ? " selected" : "") + ">" + t("push") + "</option>" +
+    '<option value="email"' + (r.channel === "email" ? " selected" : "") + ">" + t("email") + "</option></select></div>" +
+    (r.channel === "email" ? '<input type="text" class="rEmail" placeholder="' + t("sendToPh") + '" value="' + esc(r.email || "") + '">' : "") +
+    '<button class="delRule">' + t("delRule") + '</button></div>'
   ).join("");
   host.querySelectorAll(".ruleRow").forEach(row => {
     const i = Number(row.dataset.i);
@@ -1150,10 +1231,10 @@ function b64utf8(s) { const bytes = new TextEncoder().encode(s); let bin = ""; b
 async function sendMailNotify(ev, body, ruleN) {
   const to = (ruleN.email || "").trim();
   if (!to) return;
-  if (!(await ensureToken())) throw new Error("サインインが必要です");
+  if (!(await ensureToken())) throw new Error(t("signinNeeded"));
   const subject = "【HarariCal】" + ev.title + " " + fmtRange(ev.start, ev.end);
   const text = ev.title + "\n" + ev.start.getFullYear() + "/" + (ev.start.getMonth() + 1) + "/" + ev.start.getDate() + " " + body +
-    (ev.location ? "\n場所: " + ev.location : "") + "\nカレンダー: " + ev.calendarName;
+    (ev.location ? "\n" + t("location") + ": " + ev.location : "") + "\n" + t("calendar") + ": " + ev.calendarName;
   const mime = "To: " + to + "\r\nSubject: =?UTF-8?B?" + b64utf8(subject) + "?=\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n" + text;
   const raw = b64utf8(mime).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const res = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
@@ -1161,7 +1242,7 @@ async function sendMailNotify(ev, body, ruleN) {
     headers: { "Authorization": "Bearer " + token.access_token, "Content-Type": "application/json" },
     body: JSON.stringify({ raw })
   });
-  if (!res.ok) throw new Error("Gmail API エラー " + res.status);
+  if (!res.ok) throw new Error(t("gmailError") + res.status);
 }
 async function checkNotifications() {
   if (!notifyRules.length) return;
@@ -1177,9 +1258,9 @@ async function checkNotifications() {
       const key = ruleN.id + "|" + ev.id + "@" + t;
       if (sent[key]) continue;
       sent[key] = 1; changed = true;
-      const body = fmtRange(ev.start, ev.end) + (ruleN.leadMin > 0 ? "（" + ruleN.leadMin + "分後に開始）" : "（まもなく開始）");
+      const body = fmtRange(ev.start, ev.end) + (ruleN.leadMin > 0 ? t("startsIn").replace("{n}", ruleN.leadMin) : t("startingSoon"));
       if (ruleN.channel === "email") {
-        sendMailNotify(ev, body, ruleN).catch(err => { if (!mailErrShown) { mailErrShown = true; toast("メール通知を送れませんでした: " + err.message); } });
+        sendMailNotify(ev, body, ruleN).catch(err => { if (!mailErrShown) { mailErrShown = true; toast(t("mailFail") + ": " + err.message); } });
       } else if ("Notification" in window && Notification.permission === "granted") {
         try {
           const reg = await navigator.serviceWorker.ready;
@@ -1236,8 +1317,9 @@ document.getElementById("leftMonth").onclick = () => { leftMode = "month"; LS.se
 document.getElementById("fabBtn").onclick = () => openCreate(splitActive() ? selectedDay : new Date(), 9);
 document.getElementById("settingsBtn").onclick = openSettings;
 const daysSel = document.getElementById("daysSel");
-for (let i = 1; i <= 14; i++) { const o = document.createElement("option"); o.value = i; o.textContent = i + "日"; daysSel.appendChild(o); }
+for (let i = 1; i <= 14; i++) { const o = document.createElement("option"); o.value = i; o.textContent = i + t("daysSuffix"); daysSel.appendChild(o); }
 function syncDaysSel() { daysSel.value = String(dayCount); }
+function syncDaysSelLabels() { [...daysSel.options].forEach(o => { o.textContent = o.value + t("daysSuffix"); }); }
 syncDaysSel();
 daysSel.onchange = () => {
   const v = Number(daysSel.value);
@@ -1276,6 +1358,7 @@ window.addEventListener("resize", () => {
 });
 applyFont();
 applyTheme();
+applyStaticTexts();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 window.addEventListener("load", initAuth);
 </script>
